@@ -32,67 +32,97 @@ function createMinimap(canvas, axis, zone) {
   const cz = (minZ + maxZ) / 2
   const at = (x, z) => [W / 2 + (x - cx) * k, H / 2 + (z - cz) * k]
 
-  const base = document.createElement('canvas')
-  base.width = W * dpr
-  base.height = H * dpr
-  const b = base.getContext('2d')
-  b.scale(dpr, dpr)
-  b.lineJoin = b.lineCap = 'round'
-  const path = () => {
-    b.beginPath()
-    axis.forEach((a, i) => (i ? b.lineTo(...at(a.x, a.z)) : b.moveTo(...at(a.x, a.z))))
-    b.closePath()
-  }
-  path()
-  b.strokeStyle = '#000000'
-  b.lineWidth = 8
-  b.stroke()
-  path()
-  b.strokeStyle = '#D8DADD'
-  b.lineWidth = 3
-  b.stroke()
-  // зоны режима прямой — зелёным
-  if (zone) {
-    b.strokeStyle = '#22D36B'
-    b.lineWidth = 3
-    b.beginPath()
-    axis.forEach((a, i) => {
-      if (!zone[i]) return
-      const [x, y] = at(a.x, a.z)
-      if (zone[(i - 1 + axis.length) % axis.length]) b.lineTo(x, y)
-      else b.moveTo(x, y)
-    })
+  // заготовка контура рисуется один раз; для темы «Новое» своя (двойной контур дороги), классика — прежняя
+  const bake = (bold) => {
+    const base = document.createElement('canvas')
+    base.width = W * dpr
+    base.height = H * dpr
+    const b = base.getContext('2d')
+    b.scale(dpr, dpr)
+    b.lineJoin = b.lineCap = 'round'
+    const path = () => {
+      b.beginPath()
+      axis.forEach((a, i) => (i ? b.lineTo(...at(a.x, a.z)) : b.moveTo(...at(a.x, a.z))))
+      b.closePath()
+    }
+    path()
+    b.strokeStyle = bold ? 'rgba(4, 5, 7, .92)' : '#000000'
+    b.lineWidth = bold ? 9.5 : 8
     b.stroke()
+    path()
+    b.strokeStyle = bold ? '#F4F4F2' : '#D8DADD'
+    b.lineWidth = bold ? 5.4 : 3
+    b.stroke()
+    if (bold) {
+      // тёмная середина: остаются белые кромки, как у настоящей трассы на схеме
+      path()
+      b.strokeStyle = '#23272E'
+      b.lineWidth = 2.6
+      b.stroke()
+    }
+    // зоны режима прямой — зелёным
+    if (zone) {
+      b.strokeStyle = '#22D36B'
+      b.lineWidth = bold ? 2.6 : 3
+      b.beginPath()
+      axis.forEach((a, i) => {
+        if (!zone[i]) return
+        const [x, y] = at(a.x, a.z)
+        if (zone[(i - 1 + axis.length) % axis.length]) b.lineTo(x, y)
+        else b.moveTo(x, y)
+      })
+      b.stroke()
+    }
+    // линия старта
+    const [sx, sy] = at(axis[0].x, axis[0].z)
+    const yaw = axis[0].yaw
+    const len = bold ? 8 : 6
+    if (bold) {
+      b.strokeStyle = '#FFFFFF'
+      b.lineWidth = 5.5
+      b.beginPath()
+      b.moveTo(sx - Math.cos(yaw) * len, sy + Math.sin(yaw) * len)
+      b.lineTo(sx + Math.cos(yaw) * len, sy - Math.sin(yaw) * len)
+      b.stroke()
+    }
+    b.strokeStyle = '#E10600'
+    b.lineWidth = bold ? 3 : 3
+    b.beginPath()
+    b.moveTo(sx - Math.cos(yaw) * len, sy + Math.sin(yaw) * len)
+    b.lineTo(sx + Math.cos(yaw) * len, sy - Math.sin(yaw) * len)
+    b.stroke()
+    return base
   }
-  // линия старта
-  const [sx, sy] = at(axis[0].x, axis[0].z)
-  const yaw = axis[0].yaw
-  b.strokeStyle = '#E10600'
-  b.lineWidth = 3
-  b.beginPath()
-  b.moveTo(sx - Math.cos(yaw) * 6, sy + Math.sin(yaw) * 6)
-  b.lineTo(sx + Math.cos(yaw) * 6, sy - Math.sin(yaw) * 6)
-  b.stroke()
+  const baseClassic = bake(false)
+  const baseBold = bake(true)
 
   return {
     // others — боты: [{ car: { group }, paint }]
     draw(x, z, others) {
+      const bold = document.body.classList.contains('theme-bold')
       ctx.clearRect(0, 0, W, H)
-      ctx.drawImage(base, 0, 0, W, H)
+      ctx.drawImage(bold ? baseBold : baseClassic, 0, 0, W, H)
       if (others) {
-        ctx.lineWidth = 1.5
-        ctx.strokeStyle = '#000000'
+        ctx.lineWidth = bold ? 1.8 : 1.5
+        ctx.strokeStyle = bold ? '#07080A' : '#000000'
         for (const o of others) {
           const g = o.car.group.position
           const [bx, by] = at(g.x, g.z)
           ctx.beginPath()
-          ctx.arc(bx, by, 3.6, 0, Math.PI * 2)
+          ctx.arc(bx, by, bold ? 3.9 : 3.6, 0, Math.PI * 2)
           ctx.fillStyle = o.paint
           ctx.fill()
           ctx.stroke()
         }
       }
       const [px, py] = at(x, z)
+      if (bold) {
+        // мягкое красное кольцо вокруг своего болида, чтобы находился глазом сразу
+        ctx.beginPath()
+        ctx.arc(px, py, 10, 0, Math.PI * 2)
+        ctx.fillStyle = 'rgba(225, 6, 0, .26)'
+        ctx.fill()
+      }
       ctx.beginPath()
       ctx.arc(px, py, 5, 0, Math.PI * 2)
       ctx.fillStyle = '#E10600'
@@ -227,6 +257,7 @@ export function createHud(track) {
 
 
   let lastText = 0
+  let lastBestV // лучший круг прошлого кадра табло: вспышка при улучшении
   // в DOM пишем только то, что изменилось: каждая запись — пересчёт страницы браузером
   let lastSpeed = -1
   let lastLit = -1
@@ -450,7 +481,14 @@ export function createHud(track) {
           const was = before.get(id)
           const dy = was === undefined ? 0 : was - li.offsetTop
           if (was === undefined) li.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' })
-          else if (dy) li.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2, .8, .2, 1)' })
+          else if (dy) {
+            li.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2, .8, .2, 1)' })
+            // тема «Новое»: плашка места вспыхивает — зелёная, если место отыграно, жёлтая, если потеряно (только смена мест, раз в несколько секунд)
+            if (document.body.classList.contains('theme-bold')) {
+              const col = dy > 0 ? '34, 211, 107' : '255, 196, 0'
+              li.r.n.animate([{ boxShadow: `inset 0 0 0 20px rgba(${col}, .9)`, scale: 1.3 }, { boxShadow: `inset 0 0 0 20px rgba(${col}, 0)`, scale: 1 }], { duration: 900, easing: 'ease-out' })
+            }
+          }
         }
       }
     },
@@ -627,6 +665,11 @@ export function createHud(track) {
         if (wrongWay.hidden === ww) wrongWay.hidden = !ww
         if (ww) setText(wrongWayCount, `возврат на трассу через ${Math.max(1, Math.ceil(3 - st.wrongWay))}`)
         setText(lapNum, st.lap ? String(st.lap) : '—')
+        // тема «Новое»: новый лучший круг — цифра вспыхивает (первое значение после старта не в счёт)
+        if (st.bestLap !== lastBestV) {
+          if (lastBestV !== undefined && !reduceMotion && document.body.classList.contains('theme-bold')) bestLap.animate([{ opacity: 0.2, scale: 1.3 }, { opacity: 1, scale: 1 }], { duration: 700, easing: 'cubic-bezier(.2, .8, .2, 1)' })
+          lastBestV = st.bestLap
+        }
         setText(bestLap, formatTime(st.bestLap))
         setText(lastLap, formatTime(st.lastLap))
         setText(lapNote, st.note)

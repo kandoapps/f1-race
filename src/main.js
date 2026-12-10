@@ -1822,6 +1822,8 @@ async function main() {
       const wet = weather.state.wet
       const gap = race && wet > 0.3 && !inMenu ? physGap(laps.state.s, 'player') : 1000
       const spray = gap < 40 ? wet * (1 - Math.max(0, gap - 8) / 32) * Math.min(1, vehicle.state.speedKmh / 120) : 0
+      // в меню капель нет: меню — это пауза, на паузе капли не стареют и застывали на витрине после дождевой гонки (10.12)
+      if (inMenu) rainDrops.clear()
       rainDrops.update(dt, inMenu ? 0 : weather.state.rain, inMenu ? 0 : vehicle.state.speedKmh, replay.active ? 'chase' : rig.mode, spray, paused)
     }
     hud.setWeather(inMenu ? null : weather.label())

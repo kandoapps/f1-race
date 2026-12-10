@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { TUNING } from './tuning.js'
+import { loadSteering, mountSteering, steeringPivot } from './steering.js'
 
 const WHEELS = ['FL', 'FR', 'RL', 'RR']
 
@@ -475,6 +476,7 @@ export async function loadCar(url, renderer, onProgress) {
   // (шлем, HANS, плечи, ремни) неподвижно; руки — три сегмента («Рука плечо», «Рука предплечье», «Рука кисть»: начало в суставе,
   // вдоль +Y), их каждый кадр ставит sync — кисти держат ручки руля и поворачиваются вместе с ним. Детали одного материала в
   // каждой части склеиваются. Перекрашиваются шлем (основа и полоса), комбинезон и перчатки (setDriver).
+  await loadSteering(maxAniso) // руль из steering.glb (src/steering.js); нет файла — руль из модели болида
   let driverTpl = null
   try {
     const dg = await new GLTFLoader().loadAsync('/models/driver.glb')
@@ -826,8 +828,10 @@ function build(scene, carRoot, materials, sidewalls = [], sidewallMats = {}, liv
       carRoot.add(pivot)
       for (const o of parts) pivot.attach(o)
       sw = { pivot, base: pivot.quaternion.clone(), axis, grip: half * 0.86 }
+      if (shadows) mountSteering(sw, parts) // у игрока — руль из steering.glb, детали руля болида прячутся
     }
   }
+  if (!sw && shadows && (sw = steeringPivot(carRoot, onboard))) mountSteering(sw) // в модели болида нет руля
 
   // пилот в кокпите: глаза — там, где камера из кабины (cam_onboard, на 7 см ниже — как в camera.js); свои материалы цвета
   let driver = null
@@ -1344,6 +1348,8 @@ function build(scene, carRoot, materials, sidewalls = [], sidewallMats = {}, liv
         const steer = (v.wheels[0].steer + v.wheels[1].steer) / 2
         sw.pivot.quaternion.copy(sw.base).multiply(tmpQ.setFromAxisAngle(Z_AXIS, THREE.MathUtils.clamp(steer * WHEEL_TURN, -1.7, 1.7)))
         poseArms()
+        sw.leds?.(v.state.rpm) // светодиоды оборотов на руле
+        sw.screen?.(v.state) // экран руля: передача, скорость, режим батареи
       }
 
       drs.rotation.x = TUNING.aeroOpenRad * v.aero
