@@ -901,7 +901,7 @@
   @keyframes b-wipe { from { transform: scaleX(0); } to { transform: scaleX(1); } }
   @keyframes h-sector { from { opacity: .15; scale: 1 2.6; } to { opacity: 1; scale: 1 1; } }
   @keyframes h-pop { from { opacity: .35; scale: 1.2; } to { opacity: 1; scale: 1; } }
-  @keyframes h-now { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+  @keyframes h-now { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 
   /* ── карточки режимов («Играть»): высокие, номер крупно, красная полоса снизу; выбранная — белая ── */
   body.theme-bold .sc-modes { counter-reset: mc; gap: var(--s3); }
@@ -1011,7 +1011,11 @@
   /* секторы: три скошенные полосы, подпись и время под ними */
   body.theme-bold #sectors { gap: 6px; padding-top: var(--s2); }
   body.theme-bold #sectors div { font-size: 10.5px; font-weight: 800; font-style: italic; letter-spacing: .1em; color: var(--text-3); }
-  body.theme-bold #sectors i { height: 7px; margin-bottom: 5px; background: #23272E; clip-path: var(--h-bar); transform-origin: 50% 100%; }
+  body.theme-bold #sectors i { height: 5px; margin-bottom: 6px; background: rgba(255, 255, 255, .13); clip-path: var(--h-bar); transform-origin: 50% 100%; }
+  /* цвета полос — отдельно: правило выше сильнее общих #sectors .best i, и все полосы были тёмными (10.12) */
+  body.theme-bold #sectors .now i { background: #fff; }
+  body.theme-bold #sectors .best i { background: var(--green); }
+  body.theme-bold #sectors .slower i { background: var(--yellow); }
   body.theme-bold #sectors span { font-size: 12px; font-weight: 800; letter-spacing: 0; transform-origin: 100% 50%; }
   body.theme-bold #sectors .best { color: var(--green); }
   body.theme-bold #sectors .slower { color: var(--yellow); }

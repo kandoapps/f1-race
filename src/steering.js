@@ -108,7 +108,10 @@ function mountScreen(wheel, sw, ready) {
   const tex = new THREE.CanvasTexture(cv)
   tex.flipY = false // UV из glTF: верх картинки — верх экрана
   tex.colorSpace = THREE.SRGBColorSpace
-  tex.anisotropy = 4
+  // без мипмапов: экран перерисовывается до 15 раз в секунду, и каждая перерисовка пересчитывала бы все уменьшенные копии
+  // в видеокарте (подлагивание на ходу, 10.12); экран всегда близко к камере, мипмапы ему не нужны
+  tex.generateMipmaps = false
+  tex.minFilter = THREE.LinearFilter
   const mat = mesh.material.clone()
   mesh.material = mat
   mat.map = tex

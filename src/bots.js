@@ -6,6 +6,7 @@
 // Тактика: мягкие на старте — заезд на 2–3-м круге, средние — на 3-м; раньше — если шины стёрлись больше
 // 62%, прокол или крыло сломано; правило двух составов — не позже предпоследнего круга.
 import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { createVehicle, stepVehicle, setGhost } from './vehicle.js'
 import { SETUP_DEFAULT } from './tuning.js'
 import { createRaceLine, createAiDriver, AI_LEVELS } from './ai.js'
@@ -64,7 +65,45 @@ export function rubberK(gap) {
 // (`visible`) не трогаем — её меняют повреждения и эвакуатор. Переключение с запасом 5 м, чтобы не мигали на границе.
 const LOD_SMALL = 0.18 // м, радиус детали
 const LOD_FAR = 45 // м от камеры
+const LOD_GEO_FAR = 16 // м: дальше — кузов и крылья бота из f1_lod.glb (на таком расстоянии разницы не видно)
 const lodSize = new THREE.Vector3()
+// Дальняя версия болида (f1_lod.glb, 10.12): те же узлы и материалы, треугольников в ~4 раза меньше. Дальше LOD_GEO_FAR
+// крупные детали бота (кузов, крылья, пол, подвеска) рисуются её геометрией — меняется только ссылка на geometry, новых
+// объектов нет; тень берёт ту же геометрию. Ключ — имя узла из модели (extras lod_key) + имя материала (у детали
+// из нескольких материалов — по сетке на материал). Пока файл не загрузился — всё как раньше
+let lodGeo = null
+let lodLoading = false
+function loadLod() {
+  if (lodLoading) return
+  lodLoading = true
+  new GLTFLoader()
+    .loadAsync('/models/f1_lod.glb')
+    .then((g) => {
+      const m = new Map()
+      g.scene.traverse((o) => {
+        const k = o.isMesh && lodKey(o)
+        if (!k) return
+        o.geometry.computeBoundingSphere()
+        m.set(k, o.geometry)
+      })
+      lodGeo = m
+    })
+    .catch(() => {
+      lodGeo = new Map() // нет файла — болиды ботов всегда полные
+    })
+}
+function lodKey(o) {
+  const n = o.userData.lod_key ?? o.parent?.userData?.lod_key
+  return n ? n + '|' + (o.material?.name ?? '') : null
+}
+function lodSwap(b, far) {
+  for (const e of b.lodSwap) {
+    if (far) {
+      if (e.o.geometry !== e.lod) e.full = e.o.geometry // вмятина вблизи заменила геометрию — вернём её же
+      e.o.geometry = e.lod
+    } else if (e.o.geometry === e.lod) e.o.geometry = e.full
+  }
+}
 function lod(b, eye) {
   if (!b.lodSmall) {
     b.lodSmall = []
@@ -76,8 +115,28 @@ function lod(b, eye) {
       if (o.geometry.boundingSphere.radius * Math.max(lodSize.x, lodSize.y, lodSize.z) < LOD_SMALL) b.lodSmall.push(o)
     })
     b.lodFar = false
+    loadLod()
+  }
+  if (!b.lodSwap && lodGeo) {
+    b.lodSwap = []
+    const small = new Set(b.lodSmall)
+    b.car.group.traverse((o) => {
+      if (!o.isMesh || small.has(o)) return
+      const k = lodKey(o)
+      if (!k || /^(lights|decal)/.test(k)) return // фонари car.js делит на части (огни крыла), наклейки и так лёгкие
+      const g = lodGeo.get(k)
+      if (g && g !== o.geometry) b.lodSwap.push({ o, full: o.geometry, lod: g })
+    })
+    b.lodGeoFar = false
   }
   const d = b.car.group.position.distanceTo(eye)
+  if (b.lodSwap) {
+    const gf = b.lodGeoFar ? d > LOD_GEO_FAR - 3 : d > LOD_GEO_FAR + 3
+    if (gf !== b.lodGeoFar) {
+      b.lodGeoFar = gf
+      lodSwap(b, gf)
+    }
+  }
   const far = b.lodFar ? d > LOD_FAR - 5 : d > LOD_FAR + 5
   if (far === b.lodFar) return
   b.lodFar = far
