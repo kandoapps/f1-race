@@ -27,9 +27,9 @@ const ASPHALT_UV_REPEAT = { '/models/track.glb': [2, 2], '/models/marina.glb': [
 // линии (темнее от резины) и за ней. Зерно сглажено (2 px, без попиксельного шума — он рябит на ходу).
 // Точки у края плитки рисуются с другой стороны, поэтому стык не виден.
 function asphaltTexture(repeatX, repeatY) {
-  const size = 512
-  const cell = 2
-  const n = size / cell
+  const size = 1024 // 02.12: было 512 (плитка 4 м — теперь 0,4 см на точку: вблизи видна крупа битума)
+  const cell = 3
+  const n = Math.ceil(size / cell)
   const small = document.createElement('canvas')
   small.width = small.height = n
   const sg = small.getContext('2d')
@@ -47,16 +47,24 @@ function asphaltTexture(repeatX, repeatY) {
   const g = c.getContext('2d')
   g.imageSmoothingEnabled = true
   g.drawImage(small, 0, 0, size, size)
-  g.fillStyle = 'rgba(96, 96, 98, 0.3)'
-  for (let k = 0; k < 900; k++) {
-    const x = Math.random() * size
-    const y = Math.random() * size
-    const r = 0.6 + Math.random() * 0.8
-    for (const dx of [-size, 0, size]) {
-      for (const dy of [-size, 0, size]) {
-        g.beginPath()
-        g.arc(x + dx, y + dy, r, 0, Math.PI * 2)
-        g.fill()
+  // щебень: светлые и тёмные камешки разного размера (мелких много, крупных мало), края плитки замкнуты
+  const stones = [
+    ['rgba(104, 104, 106, 0.32)', 1700, 0.9, 1.5],
+    ['rgba(18, 18, 20, 0.28)', 1100, 0.9, 1.8],
+    ['rgba(126, 124, 120, 0.3)', 260, 1.8, 3.0],
+  ]
+  for (const [fill, count, r0, r1] of stones) {
+    g.fillStyle = fill
+    for (let k = 0; k < count; k++) {
+      const x = Math.random() * size
+      const y = Math.random() * size
+      const r = r0 + Math.random() * (r1 - r0)
+      for (const dx of [-size, 0, size]) {
+        for (const dy of [-size, 0, size]) {
+          g.beginPath()
+          g.arc(x + dx, y + dy, r, 0, Math.PI * 2)
+          g.fill()
+        }
       }
     }
   }
@@ -69,8 +77,8 @@ function asphaltTexture(repeatX, repeatY) {
   const at = (x, y) => h[(((y + size) % size) * size + ((x + size) % size)) * 4] / 255
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const nx = -(at(x + 1, y) - at(x - 1, y)) * 8
-      const ny = -(at(x, y + 1) - at(x, y - 1)) * 8
+      const nx = -(at(x + 1, y) - at(x - 1, y)) * 12
+      const ny = -(at(x, y + 1) - at(x, y - 1)) * 12
       const len = Math.hypot(nx, ny, 1)
       const i = (y * size + x) * 4
       nImg.data[i] = (nx / len * 0.5 + 0.5) * 255
@@ -91,6 +99,37 @@ function asphaltTexture(repeatX, repeatY) {
   t.colorSpace = THREE.SRGBColorSpace
   t.anisotropy = 8
   return { map: t, normal }
+}
+
+// Чище и насыщеннее поребрики и разметка, глубже вода (02.12, Рома: «сделать получше материалы»). Только цвет и числа у
+// материалов модели, до floodlights.js и weather.js: они запоминают цвет и шероховатость при создании (ночное свечение
+// = цвет × GLOW, мокрая трасса темнеет от этого цвета), поэтому правка после них не прижилась бы. Новых текстур нет.
+const KERB_RED = /^поребрик красный$/i
+const KERB_WHITE = /^поребрик белый$/i
+const PAINT_LINE = /^(линия белая|разметка белая)$/i
+const WATER = /^вода$/i
+function tuneTrackMaterials(root) {
+  const done = new Set()
+  root.traverse((o) => {
+    if (!o.isMesh) return
+    for (const m of [].concat(o.material)) {
+      if (done.has(m)) continue
+      done.add(m)
+      if (KERB_RED.test(m.name)) {
+        m.color.setRGB(0.72, 0.012, 0.02) // чистый красный F1, без розового
+        m.roughness = 0.5
+      } else if (KERB_WHITE.test(m.name)) {
+        m.color.setRGB(0.88, 0.88, 0.86)
+        m.roughness = 0.5
+      } else if (PAINT_LINE.test(m.name)) {
+        m.color.setRGB(0.9, 0.9, 0.88) // свежая краска, чуть тёплая белая
+        m.roughness = 0.55
+      } else if (WATER.test(m.name)) {
+        m.roughness = Math.min(m.roughness, 0.04)
+        m.envMapIntensity = 1.3
+      }
+    }
+  })
 }
 
 export async function loadCircuit(url, scene, renderer, RAPIER, world, onProgress) {
@@ -136,6 +175,7 @@ export async function loadCircuit(url, scene, renderer, RAPIER, world, onProgres
       m.needsUpdate = true
     }
   })
+  tuneTrackMaterials(root)
   // разметка лежит на 1 см выше асфальта — вдали этого мало, добавляем сдвиг глубины
   find('Разметка (без коллизии)')?.traverse((o) => {
     if (!o.isMesh) return

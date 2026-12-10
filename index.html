@@ -17,6 +17,22 @@
     --cut: 14px;
     --hud: .82; /* масштаб интерфейса поверх экрана (Рома 28.10: было 1 — «меньше», 0,72 — «чуть больше») */
     --map: 1.05; /* мини-карта чуть крупнее остального */
+    /* ── единая система интерфейса (шкала 4/8): отступы, радиусы, высоты строк, слои, переходы ── */
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
+    --r: 2px;                       /* единственный радиус у мелочей (клавиши, чипы); панели скошены, не скруглены */
+    --row-h: 44px;                  /* высота строки настройки на всех экранах */
+    --row-gap: 3px;                 /* зазор между строками */
+    --ctl-h: 28px;                  /* высота кнопки сегментного выбора и маленьких контролов */
+    --surface-1: rgba(255, 255, 255, .035);  /* строка */
+    --surface-2: rgba(255, 255, 255, .075);  /* наведение / выбрано */
+    --surface-3: rgba(255, 255, 255, .12);   /* нажато / приподнято */
+    --hairline: rgba(255, 255, 255, .08);    /* тонкая линия-разделитель */
+    --hairline-2: rgba(255, 255, 255, .18);  /* контур контрола */
+    --well: rgba(0, 0, 0, .34);              /* «колодец»: подложка контролов и описаний */
+    --lit: linear-gradient(90deg, rgba(225, 6, 0, .2) 0%, rgba(255, 255, 255, .08) 38%, rgba(255, 255, 255, .06) 100%); /* выбранная строка: лёгкая красная подсветка слева */
+    --sheet: linear-gradient(160deg, #161A1F 0%, #0D0F12 62%);               /* окно: карбон */
+    --text-2: #C5C8CD; --text-3: #8A9099;
+    --ease: cubic-bezier(.2, .8, .2, 1); --t-fast: .12s; --t: .18s;
   }
   html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; color: var(--text); font-family: var(--font); }
   canvas { display: block; }
@@ -235,7 +251,7 @@
   #telemetry .bad { color: var(--red); }
 
   /* ── меню паузы (Esc) ── */
-  #menu { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 9; background: rgba(6, 7, 9, .78); backdrop-filter: blur(6px); }
+  #menu { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 9; background: rgba(6, 7, 9, .86); }
   #menu[hidden] { display: none; }
   #menu .pause { width: min(980px, 94vw); min-height: min(560px, 90vh); display: grid; grid-template-columns: minmax(300px, 1fr) minmax(0, 1.2fr); background: linear-gradient(160deg, #15181D 0%, #0D0F12 60%); border-top: 4px solid var(--red); }
   #menu .pause-left { padding: 26px 0 26px 32px; }
@@ -253,7 +269,7 @@
   #menu dd { margin: 0; color: #C9CDD3; }
 
   /* ── гараж: настройка болида ── */
-  #setup { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; background: rgba(6, 7, 9, .78); backdrop-filter: blur(6px); }
+  #setup { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; background: rgba(6, 7, 9, .86); }
   #setup[hidden] { display: none; }
   #setup .sheet { width: min(1180px, 96vw); height: min(760px, 94vh); display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto; background: linear-gradient(160deg, #15181D 0%, #0D0F12 60%); border-top: 4px solid var(--red); }
   #setup kbd { display: inline-block; min-width: 18px; padding: 0 5px; font: 700 11px var(--font); text-align: center; color: var(--text); border: 1px solid #3A3F48; border-bottom-width: 2px; }
@@ -475,7 +491,7 @@
   .sc-mode-t { color: #AEB3BB; font: 500 14px/1.45 var(--font); }
   .sc-mode-go { margin-top: auto; align-self: flex-start; background: var(--red); color: #fff; font: 900 italic 15px var(--font); padding: 8px 18px; text-transform: uppercase; clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
   .sc-mode.on .sc-mode-go { background: var(--text); color: var(--bg); }
-  #screens .sc-col { position: absolute; left: 0; top: 0; bottom: 0; width: min(600px, 100vw); box-sizing: border-box; padding: 5vh 28px 0 clamp(24px, 4vw, 64px); display: flex; flex-direction: column; pointer-events: auto; overflow-y: auto; }
+  #screens .sc-col { position: absolute; left: 0; top: 0; bottom: 0; width: min(680px, 100vw); box-sizing: border-box; padding: 5vh 28px 0 clamp(24px, 4vw, 64px); display: flex; flex-direction: column; pointer-events: auto; overflow-y: auto; }
   #screens .sc-col.wide { width: min(1040px, 100vw); }
   .sc-tag { display: inline-block; background: var(--red); padding: 4px 26px 4px 12px; font: 900 italic 12px var(--font); letter-spacing: .12em; text-transform: uppercase; clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
   .sc-title { margin: 10px 0 18px; font: 900 italic 46px/.96 var(--font); text-transform: uppercase; }
@@ -609,6 +625,391 @@
   @media (max-height: 780px) { .sc-title { font-size: 36px; margin-bottom: 12px; } .sc-brand.big .sc-title { font-size: clamp(52px, 11vh, 84px); } .sc-nav { margin-top: 16px; gap: 2px; } .sc-item { padding: 7px 18px; font-size: 20px; } .sc-about { margin-top: 14px; min-height: 2.8em; font-size: 14px; } .sc-row { padding: 7px 14px 7px 16px; } .sc-row.cta { padding: 11px 22px; font-size: 19px; } }
   @media (max-width: 760px) { .sc-plaque { display: none; } .sc-cards { grid-template-columns: repeat(2, 1fr); } }
   @media (prefers-reduced-motion: reduce) { .sc-item { transition: none; } }
+  /* ═════════════════════════════════════════════════════════════════════════════════════════
+     Слой доводки интерфейса (10.12). Одна система вместо россыпи: токены в :root (шкала 4/8,
+     высота строки --row-h, слои фона, переходы), общие компоненты — строка настройки, сегментный
+     выбор, ползунок, клавиша, вкладки, окно. Идёт ПОСЛЕ всех правил выше и перекрывает их:
+     направление (карбон, белый, красный #E10600, скошенные углы, Titillium Web) не менялось.
+     Анимируем только transform/opacity/цвет/фон (без layout), 120–200 мс. Размытия фона нет.
+     ═════════════════════════════════════════════════════════════════════════════════════════ */
+  @media (max-height: 780px) { :root { --row-h: 40px; } }
+  button, input { -webkit-tap-highlight-color: transparent; }
+  /* фокус с клавиатуры — одинаковый везде; мышью по кнопке — без рамки (focus-visible) */
+  :is(#screens, #setup, #menu, #results, #tutorial, #replayBar, #lapview) :is(button, [tabindex], input, label):focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+  :is(#screens, #setup) input[type=range]:focus-visible { outline: none; }
+  :is(#screens, #setup, #menu, #results) button:disabled { cursor: not-allowed; }
+
+  /* ── клавиша: одинаковая в паузе, гараже, плашке пит-стопа и обучении ── */
+  :is(#menu, #setup, #pitPlan, #tutorial) kbd { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 5px; font: 700 11px/1 var(--font); color: inherit; border: 1px solid var(--hairline-2); border-bottom-width: 2px; border-radius: var(--r); background: rgba(255, 255, 255, .05); vertical-align: middle; }
+  #menu kbd { border-color: currentColor; background: none; opacity: .55; }
+
+  /* ── окна (пауза, гараж, итоги): один слой «карбон» с тонким контуром и мягкой тенью ── */
+  #menu .pause, #setup .sheet, #results .res { background: var(--sheet); border-top: 3px solid var(--red); box-shadow: 0 0 0 1px var(--hairline), 0 24px 64px rgba(0, 0, 0, .55); }
+  :is(#menu, #setup, #results) .sheet-kicker { font: 700 11px/1 var(--font); letter-spacing: .16em; text-transform: uppercase; color: var(--red); }
+  :is(#menu, #setup) .sheet-title { margin: var(--s2) 0 0; font: 900 italic 36px/1 var(--font); letter-spacing: .01em; text-transform: uppercase; }
+  #results h2 { margin: var(--s2) 0 var(--s4); font: 900 italic 36px/1 var(--font); }
+  #results .res { padding: var(--s5) var(--s6) var(--s5); }
+  #results .sheet-kicker { line-height: 1; }
+  #results li { min-height: 28px; padding: 0 var(--s3); font-size: 15px; }
+  #results li.me { box-shadow: inset 3px 0 0 var(--red); }
+  #results p { margin: var(--s4) 0 0; }
+  #results .res-actions { gap: var(--s2); margin-top: var(--s4); }
+  #results .res-actions button { min-height: 44px; padding: 0 var(--s4); background: var(--surface-3); transition: background var(--t-fast), color var(--t-fast); clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
+
+  /* ── пауза ── */
+  #menu .pause-left { padding: var(--s5) 0 var(--s5) var(--s6); }
+  #menu .pause-items { gap: var(--row-gap); margin-top: var(--s5); }
+  #menu .pause-item { min-height: var(--row-h); padding: 0 var(--s4); border: 0; background: var(--surface-1); font: 700 15px var(--font); letter-spacing: .06em; transition: background var(--t-fast), color var(--t-fast), box-shadow var(--t-fast); box-shadow: inset 3px 0 0 transparent; }
+  #menu .pause-item:not(.on):hover { background: var(--surface-2); color: var(--text); }
+  #menu .pause-item.on { background: var(--text); color: var(--bg); box-shadow: inset 4px 0 0 var(--red); }
+  #menu .pause-right { margin: var(--s5) var(--s6); padding: var(--s5); background: var(--well); border-left: 0; box-shadow: inset 2px 0 0 var(--red); max-height: calc(90vh - 48px); }
+  #menu .pause-right p { margin: var(--s2) 0 0; }
+  #menu .pause-right .caps:not(:first-child) { margin-top: var(--s4); }
+  #menu dl { gap: var(--s1) var(--s3); margin-top: var(--s2); }
+
+  /* ── гараж «Настройка болида» ── */
+  #setup .sheet-head { padding: var(--s5) var(--s6) var(--s4); }
+  #setup .close { display: inline-flex; align-items: center; gap: var(--s2); height: 32px; padding: 0 var(--s3); font-size: 12px; border: 1px solid var(--hairline-2); transition: background var(--t-fast), color var(--t-fast); }
+  #setup .close:hover { background: var(--surface-2); }
+  #setup .tabs { border-bottom: 1px solid var(--hairline); padding: 0 var(--s5); gap: 0; }
+  #setup .tabs button { padding: var(--s3) var(--s2) 10px; font-size: 12px; letter-spacing: .06em; border-bottom-width: 2px; transition: color var(--t-fast), border-color var(--t-fast); }
+  #setup .rows { padding: var(--s4) var(--s4) var(--s4) var(--s6); }
+  #setup .field { --fill: var(--text); --track: #2A2E35; --gap: #14171B; height: 48px; padding: 0 var(--s4); margin-bottom: var(--row-gap); background: var(--surface-1); box-shadow: inset 3px 0 0 transparent; transition: background var(--t-fast), box-shadow var(--t-fast); }
+  #setup .field .name { font-size: 15px; font-weight: 600; }
+  #setup .field button { height: var(--ctl-h); border-radius: var(--r); font-size: 20px; line-height: 1; transition: background var(--t-fast), color var(--t-fast); }
+  #setup .field button:hover { background: var(--surface-3); color: var(--text); }
+  #setup .field output { font-size: 18px; font-weight: 700; }
+  /* выбранная строка — лёгкая красная подсветка слева на тёмном (а не белая заливка): так же, как в остальных экранах */
+  #setup .field.on { --fill: var(--text); --track: #2A2E35; background: var(--lit); color: var(--text); box-shadow: inset 3px 0 0 var(--red); }
+  #setup .field.on button { color: var(--text-2); }
+  #setup .field.on output { color: var(--text); }
+  #setup .field.on input[type=range] { --gap: #14171B; }
+  #setup .field.tune { height: 52px; grid-template-columns: 76px 24px minmax(0, 1fr) 24px 92px; gap: var(--s2); }
+  #setup .field.tune .name { font-size: 12px; letter-spacing: .08em; }
+  #setup .field.tune.on .name, #setup .field.on .bar .ends { color: var(--text-3); }
+  #setup .bar .ends { font-size: 10px; }
+  #setup .grp { margin: var(--s4) 0 var(--s2); }
+  #setup .grp:first-child { margin-top: 0; }
+  #setup .field.tune.changed output::after { width: 5px; height: 5px; margin-left: var(--s2); }
+  #setup .desc { margin: var(--s4) var(--s6) var(--s4) 0; padding: var(--s5); background: var(--well); border-left: 0; box-shadow: inset 2px 0 0 var(--red); }
+  #setup .desc h3 { font-size: 22px; }
+  #setup .desc .effect { padding: var(--s3) 0; border-top-color: var(--hairline); }
+  #setup .desc .tip { padding: var(--s3) var(--s4); background: rgba(225, 6, 0, .1); box-shadow: inset 2px 0 0 rgba(225, 6, 0, .7); }
+  #setup .stat { padding: var(--s2) 0; border-bottom-color: var(--hairline); }
+  #setup .help { padding: var(--s3) var(--s6); border-top-color: var(--hairline); background: var(--well); }
+  #setup .help-cols { gap: var(--s5); }
+  #setup .sheet-foot { padding: var(--s3) var(--s6) var(--s4); border-top-color: var(--hairline); }
+  #setup .reset { display: inline-flex; align-items: center; height: 32px; padding: 0 var(--s3); border: 1px solid var(--hairline-2); transition: background var(--t-fast), color var(--t-fast); }
+  #setup .reset:hover { background: var(--surface-2); }
+  /* карточки готовых настроек */
+  #setup .field.card { height: 64px; }
+  #setup .field.card.mine { height: 64px; }
+  #setup .field.card.add { height: 52px; border: 1px dashed var(--hairline-2); background: transparent; }
+  #setup .field.card.add.on { background: var(--lit); border-color: var(--hairline-2); }
+  #setup .field.on .add-label { color: var(--text); }
+  #setup .field.on .card-name span, #setup .field.on .card-sum { color: var(--text-3); }
+  #setup .field.on .rate { color: var(--text-3); }
+  #setup .meter i { background: #2A2E35; }
+  #setup .field.on .meter i { background: #2A2E35; }
+  #setup .field.on .meter i.on { background: var(--red); }
+  #setup .card-best { padding: 2px var(--s2); }
+  #setup .add-name { border: 1px solid var(--hairline-2); border-bottom: 2px solid var(--red); }
+  #setup .add-save { height: var(--ctl-h); padding: 0 var(--s3); }
+  #setup .cards-head { margin: var(--s4) 0 var(--s2); }
+
+  /* ── ползунок: один вид в настройках игры и в гараже (полоса из десяти делений, красная ручка) ── */
+  :is(#setup, .sc-ctl) input[type=range] { -webkit-appearance: none; appearance: none; height: 22px; margin: 0; background: transparent; cursor: pointer; }
+  .sc-ctl input[type=range] { --fill: var(--text); --track: #2A2E35; --gap: #101215; --p: 50%; width: 200px; accent-color: initial; }
+  :is(#setup, .sc-ctl) input[type=range]::-webkit-slider-runnable-track { height: 6px; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), var(--gap, #14171B) calc(10% - 2px) 10%), linear-gradient(90deg, var(--fill) 0 var(--p, 50%), var(--track) var(--p, 50%) 100%); }
+  :is(#setup, .sc-ctl) input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 4px; height: 20px; margin-top: -7px; border-radius: 0; background: var(--red); transition: box-shadow var(--t-fast); }
+  :is(#setup, .sc-ctl) input[type=range]::-moz-range-track { height: 6px; background: linear-gradient(90deg, var(--fill) 0 var(--p, 50%), var(--track) var(--p, 50%) 100%); }
+  :is(#setup, .sc-ctl) input[type=range]::-moz-range-thumb { width: 4px; height: 20px; border: 0; border-radius: 0; background: var(--red); }
+  :is(#setup, .sc-ctl) input[type=range]:hover::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(225, 6, 0, .22); }
+  :is(#setup, .sc-ctl) input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(225, 6, 0, .45); }
+
+  /* ── экраны вне гонки: строки настроек ── */
+  .sc-rows { gap: var(--row-gap); }
+  .sc-row { min-height: var(--row-h); padding: 0 var(--s4); border: 0; background: var(--surface-1); box-shadow: inset 3px 0 0 transparent; font-size: 15px; transition: background var(--t-fast), box-shadow var(--t-fast), color var(--t-fast); }
+  .sc-row.on { background: var(--lit); box-shadow: inset 3px 0 0 var(--red); color: var(--text); }
+  .sc-row:is(.sc-cardrow, .sc-part, .sc-mine, .sc-teams) { min-height: 0; }
+  .sc-row.sc-cardrow { padding: var(--s3) var(--s4); }
+  .sc-row.sc-part { padding: var(--s2) var(--s4); }
+  .sc-part .sc-label { margin-bottom: var(--s2); }
+  .sc-row.sc-sw, .sc-row.sc-mine { padding-top: var(--s2); padding-bottom: var(--s2); }
+  .sc-row.cta { min-height: 0; padding: var(--s4) var(--s5); margin-top: var(--s3); box-shadow: none; }
+  .sc-row.cta.on { box-shadow: none; }
+  .sc-row.off { opacity: .4; }
+  .sc-ctl { gap: var(--s3); }
+  .sc-ctl output { min-width: 56px; }
+  .sc-note { font-size: 12px; }
+  .sc-about { margin-top: var(--s5); padding-left: var(--s4); border-left-width: 2px; color: var(--text-3); }
+  @media (max-height: 780px) { .sc-about { margin-top: var(--s4); } .sc-row.cta { padding: var(--s3) var(--s5); } }
+
+  /* сегментный выбор — один вид везде: колодец, внутри плитки, выбранная — белая */
+  .sc-seg { gap: 2px; padding: 2px; background: var(--well); box-shadow: inset 0 0 0 1px var(--hairline); }
+  .sc-seg button { min-height: var(--ctl-h); padding: 0 var(--s3); border: 0; background: transparent; color: var(--text-3); font: 700 13px var(--font); transition: background var(--t-fast), color var(--t-fast); }
+  .sc-seg button:not(.on):hover { background: var(--surface-3); color: var(--text); }
+  .sc-seg button.on { background: var(--text); color: var(--bg); }
+  .sc-seg button.off { opacity: .35; }
+  .sc-col.garage .sc-part .sc-seg button, .sc-part .sc-seg button { min-height: 24px; padding: 0 var(--s2); font-size: 12px; }
+  .sc-col.garage .sc-part .sc-seg { gap: 2px; }
+  .sc-col.garage .sc-row { padding-top: 0; padding-bottom: 0; }
+  .sc-col.garage .sc-row:is(.sc-part, .sc-sw, .sc-mine, .sc-teams) { padding-top: 5px; padding-bottom: 5px; }
+
+  /* вкладки и шаги */
+  .sc-tabs { gap: 0; margin: calc(var(--s2) * -1) 0 var(--s4); border-bottom: 1px solid var(--hairline); }
+  .sc-tabs button { padding: 10px var(--s4) 10px; border-bottom: 2px solid transparent; margin-bottom: -1px; font-size: 13px; letter-spacing: .08em; transition: color var(--t-fast), border-color var(--t-fast); }
+  .sc-tabs button:not(.on):not(:disabled):hover { color: var(--text); }
+  /* вкладки в одну строку (у «Настроек» их семь): плотнее, чем строки, — 10.12 */
+  .sc-tabs { flex-wrap: nowrap; }
+  .sc-tabs button { flex: 0 1 auto; padding: 10px 8px; font-size: 12px; letter-spacing: .05em; white-space: nowrap; }
+  .sc-steps button.done { color: var(--text-2); border-bottom-color: var(--hairline-2); }
+
+  /* карточки выбора (трасса) */
+  .sc-pick { gap: var(--s2); }
+  .sc-pickcard { padding: var(--s4); border: 1px solid var(--hairline-2); border-top: 3px solid var(--hairline-2); transition: background var(--t-fast), color var(--t-fast), border-color var(--t-fast); }
+  .sc-pickcard:not(.on):hover { background: var(--surface-2); color: var(--text); }
+  .sc-pickcard span { margin-top: var(--s2); }
+  .sc-pickcard.on { border-color: var(--text); border-top-color: var(--red); }
+
+  /* список команд и карточки команд */
+  .sc-team { border-left: 0; box-shadow: inset 3px 0 0 transparent; background: var(--surface-1); transition: background var(--t-fast), box-shadow var(--t-fast); }
+  .sc-team.on { background: var(--lit); box-shadow: inset 3px 0 0 var(--red); }
+  .sc-teams { gap: var(--s1); padding: var(--s2) var(--s3); }
+  .sc-tcard { min-height: 32px; border: 1px solid transparent; transition: background var(--t-fast), color var(--t-fast); }
+  .sc-chip { transition: transform var(--t-fast), box-shadow var(--t-fast); }
+  .sc-chip:hover { transform: scale(1.12); }
+  .sc-mchip { min-height: 24px; transition: background var(--t-fast), border-color var(--t-fast); }
+  .sc-mchip:hover { background: var(--surface-3); }
+  .sc-text { height: var(--ctl-h); padding: 0 var(--s3); transition: border-color var(--t-fast); }
+
+  /* главное меню: пункты и карточки режимов */
+  .sc-nav { gap: var(--s1); }
+  .sc-item { border-left: 0; padding: var(--s3) var(--s5); transition: transform var(--t) var(--ease), background var(--t-fast), color var(--t-fast); }
+  .sc-item:not(.on):hover { color: var(--text); }
+  .sc-item.on { clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); box-shadow: inset 5px 0 0 var(--red); }
+  .sc-modes { gap: var(--s3); margin-top: var(--s2); }
+  .sc-mode { min-height: 248px; padding: var(--s5); gap: var(--s3); border: 1px solid var(--hairline-2); border-top: 3px solid var(--hairline-2); background: var(--surface-1); transition: transform var(--t) var(--ease), background var(--t-fast), border-color var(--t-fast), color var(--t-fast); }
+  .sc-mode:not(.on):hover { background: var(--surface-2); }
+  .sc-mode.on { background: linear-gradient(180deg, rgba(225, 6, 0, .14) 0%, rgba(255, 255, 255, .08) 46%, rgba(255, 255, 255, .06) 100%); border-color: rgba(255, 255, 255, .5); border-top-color: var(--red); transform: translateY(-4px); }
+  .sc-mode-k { font-size: 11px; letter-spacing: .16em; }
+  .sc-mode b { font-size: 28px; }
+  .sc-mode-t { color: var(--text-3); }
+  .sc-mode.on .sc-mode-t { color: var(--text-2); }
+  .sc-mode-go { padding: var(--s2) var(--s5) var(--s2) var(--s4); font-size: 14px; transition: background var(--t-fast), color var(--t-fast); }
+
+  /* боковые карточки и таблицы */
+  .sc-plaque { padding: var(--s4) var(--s5) var(--s5); border-left-width: 3px; background: rgba(10, 11, 13, .88); box-shadow: 0 0 0 1px var(--hairline); }
+  .sc-plaque-t { font-size: 24px; }
+  .sc-plaque p { margin-top: var(--s2); }
+  .sc-card { padding: var(--s3) var(--s4) var(--s4); border-top-width: 2px; background: var(--surface-1); box-shadow: 0 0 0 1px var(--hairline); }
+  .sc-cards { gap: var(--s2); }
+  /* «Рекорды» влезают в 820 px без прокрутки (было 846/820, 10.12) */
+  .sc-drivers li { min-height: 23px; padding: 0 var(--s3); }
+  .sc-cards .sc-card { padding: var(--s2) var(--s4) var(--s3); }
+  body.theme-bold .sc-cards .sc-card b { font-size: 22px; margin-top: 2px; }
+  .sc-stand li { border-bottom-color: var(--hairline); }
+  .sc-sub { margin: var(--s4) 0 var(--s2); }
+  .sc-keys { gap: var(--s2) var(--s6); }
+  .sc-keys h3 { margin: var(--s4) 0 var(--s2); }
+  .sc-lapview { transition: background var(--t-fast), color var(--t-fast); }
+  :is(#tutorial button, #lapview .lv-x, #replayBar button) { min-height: 32px; transition: background var(--t-fast), color var(--t-fast); }
+
+  /* ── табло в гонке: единые отступы (16 внутри колонок слева, 12 в узких панелях справа), блоки не двигаются ── */
+  #lapbox .tag { height: 24px; }
+  #lapbox .head { padding: var(--s3) var(--s4) var(--s2); }
+  #sectors { padding: var(--s1) var(--s4) var(--s3); }
+  #sectors i { margin-bottom: var(--s1); }
+  #lapbox .rows { padding: 0 var(--s4); gap: var(--s1); }
+  #lapNote { margin: var(--s2) var(--s4) 0; }
+  #tower { padding: 0 0 var(--s2); }
+  #tower .tw-head { padding: var(--s2) var(--s4); border-bottom-color: var(--hairline); }
+  #twList { margin-top: var(--s1); }
+  #twList li { grid-template-columns: 22px 4px minmax(0, 1fr) 15px 44px; gap: 6px; min-height: 22px; padding: 0 var(--s4); }
+  #twList li.me { box-shadow: inset 3px 0 0 var(--red); }
+  #telemetry { padding: 0 0 var(--s3); }
+  #telemetry .t-head { padding: var(--s2) var(--s4) var(--s1); }
+  #telemetry .row { padding: 0 var(--s4); }
+  #telemetry table { width: calc(100% - 32px); margin: var(--s2) var(--s4) 0; }
+  #mfd { padding: 0 0 var(--s1); }
+  #mfd .caps { padding: var(--s2) var(--s3) var(--s1); }
+  #mfd .mfd-row { padding: 6px var(--s3); }
+  #mfd .mfd-row.on { box-shadow: inset 3px 0 0 var(--red); }
+  #pitPlan .pp-top { padding: 10px var(--s3) var(--s1); }
+  #pitPlan .pp-sub { padding: 0 var(--s3) var(--s2); }
+  #pitPlan .pp-row { padding: var(--s2) var(--s3) var(--s1); }
+  #ppTyres, #ppFix { gap: var(--s1); padding: 0 var(--s3); }
+  #ppTyres button, #ppFix button { border: 1px solid var(--hairline-2); transition: background var(--t-fast), color var(--t-fast); }
+  #pitPlan .pp-damage { padding: var(--s2) var(--s3) 0; }
+  #carStatus { padding: var(--s2); }
+  #carStatus .cs-head { margin-bottom: var(--s2); }
+  #dash .flags { gap: var(--s1); margin: var(--s2) 0; }
+  #aero, #abs { display: inline-flex; align-items: center; height: 20px; padding: 0 var(--s2); border-width: 1px; box-sizing: border-box; }
+  #notice { padding: var(--s2) var(--s4); }
+  #pitInfo { padding: 10px var(--s5); }
+  /* ═════════════════════════════════════════════════════════════════════════════════════════
+     ТЕМА «НОВОЕ» (body.theme-bold, настройка «Интерфейс → Оформление»). Всё под body.theme-bold,
+     «Классика» — это всё, что выше, без изменений. Телевизионная графика F1 / F1 25 и GT7: угольный карбон
+     (тонкая саржа), белый, красный, скошенные формы. Размеры строк и колонок не растут (всё влезает на 1440×820);
+     форма делается clip-path и псевдоэлементами. Анимации только transform/opacity, под prefers-reduced-motion.
+     ═════════════════════════════════════════════════════════════════════════════════════════ */
+  body.theme-bold {
+    --b-twill: repeating-linear-gradient(45deg, rgba(255, 255, 255, .022) 0 2px, rgba(0, 0, 0, .16) 2px 4px), repeating-linear-gradient(-45deg, rgba(255, 255, 255, .01) 0 2px, transparent 2px 4px);
+    --b-slab: var(--b-twill), linear-gradient(165deg, #181B21 0%, #0B0C0F 64%);
+    --b-slant: 48px;                                   /* на сколько диагональ левой панели уходит к низу экрана */
+    --b-col: 680px;                                    /* ширина колонки экранов (как у .sc-col) */
+    --b-corner: linear-gradient(225deg, transparent 0 17px, var(--red) 17px 23px, transparent 23px); /* красная кромка скошенного угла окна */
+    --b-chip: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);   /* параллелограмм: чипы, вкладки */
+    --lit: linear-gradient(90deg, rgba(225, 6, 0, .3) 0%, rgba(255, 255, 255, .11) 42%, rgba(255, 255, 255, .05) 100%);
+  }
+
+  /* ── левая панель экранов: плашка во всю высоту с диагональным правым краем, карбон, красный срез сверху ── */
+  body.theme-bold #screens .sc-shade { background: none; }
+  body.theme-bold #screens .sc-shade::before, body.theme-bold #screens .sc-shade::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--b-col) + var(--b-slant)); }
+  body.theme-bold #screens .sc-shade::before { background: var(--b-slab); clip-path: polygon(0 0, 100% 0, calc(100% - var(--b-slant)) 100%, 0 100%); }
+  body.theme-bold #screens .sc-shade::after { background: var(--red); clip-path: polygon(calc(100% - 6px) 0, 100% 0, calc(100% - var(--b-slant)) 100%, calc(100% - var(--b-slant) - 6px) 100%); }
+  body.theme-bold #screens:has(.sc-col.wide) .sc-shade::before, body.theme-bold #screens:has(.sc-col.wide) .sc-shade::after { width: calc(1040px + var(--b-slant)); }
+  /* экраны на всю ширину («Играть», «Управление»): сплошной карбон без диагонали */
+  body.theme-bold #screens[data-wide="1"]:has(.sc-col) .sc-shade::before { width: 100%; clip-path: none; }
+  body.theme-bold #screens[data-wide="1"]:has(.sc-col) .sc-shade::after { display: none; }
+  body.theme-bold #screens::before { content: ''; position: absolute; left: 0; top: 0; z-index: 1; width: min(360px, 60vw); height: 12px; background: var(--red); clip-path: polygon(0 0, 100% 0, calc(100% - 28px) 100%, 0 100%); pointer-events: none; }
+  body.theme-bold #screens .sc-col { width: min(var(--b-col), 100vw); }
+  body.theme-bold #screens .sc-col.wide { width: min(1040px, 100vw); }
+
+  /* кикер — красная скошенная плашка; заголовок — крупный italic 900 с плотным трекингом */
+  body.theme-bold .sc-tag { padding: 5px 26px 5px 16px; font-size: 12px; letter-spacing: .16em; clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%); }
+  body.theme-bold .sc-title { font-size: 58px; line-height: .92; letter-spacing: -.012em; margin: 12px 0 18px; text-shadow: 0 2px 0 rgba(0, 0, 0, .35); }
+  body.theme-bold .sc-brand.big .sc-title { font-size: clamp(64px, 12vh, 112px); line-height: .86; margin-bottom: 0; }
+  body.theme-bold .sc-col.wide .sc-title, body.theme-bold .sc-col.garage .sc-title { font-size: 46px; margin: 10px 0 18px; }
+  body.theme-bold .sc-sub { letter-spacing: .08em; }
+  @media (max-height: 780px) {
+    body.theme-bold .sc-title { font-size: 42px; margin-bottom: 12px; }
+    body.theme-bold .sc-brand.big .sc-title { font-size: clamp(52px, 11vh, 84px); margin-bottom: 0; }
+    body.theme-bold .sc-col.wide .sc-title, body.theme-bold .sc-col.garage .sc-title { font-size: 36px; margin-bottom: 12px; }
+  }
+  body.theme-bold .sc-about { border-left: 4px solid var(--red); color: var(--text-2); }
+
+  /* ── главное меню: крупные пункты с номером; выбранный заливается красной полосой слева направо ── */
+  body.theme-bold .sc-nav { counter-reset: mi; gap: var(--s1); }
+  body.theme-bold .sc-item { counter-increment: mi; position: relative; z-index: 0; display: flex; align-items: center; gap: var(--s4); padding: 7px var(--s5); font-size: 32px; line-height: 1.1; letter-spacing: .01em; color: #B9BDC4; background: transparent; box-shadow: none; }
+  body.theme-bold .sc-item::before { content: counter(mi, decimal-leading-zero); flex: none; min-width: 28px; font: 700 13px/1 ui-monospace, "SF Mono", Menlo, monospace; font-style: normal; letter-spacing: .04em; color: var(--red); transition: color var(--t-fast); }
+  body.theme-bold .sc-item::after { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--red); transform: scaleX(0); transform-origin: left center; }
+  body.theme-bold .sc-item.on { color: #fff; background: transparent; box-shadow: none; transform: translateX(12px); clip-path: polygon(0 0, 100% 0, calc(100% - 20px) 100%, 0 100%); }
+  body.theme-bold .sc-item.on::before { color: #fff; }
+  body.theme-bold .sc-item.on::after { transform: scaleX(1); }
+  @media (max-height: 780px) { body.theme-bold .sc-item { font-size: 25px; padding: 5px var(--s5); } }
+  @keyframes b-wipe { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+  /* ── карточки режимов («Играть»): высокие, номер крупно, красная полоса снизу; выбранная — белая ── */
+  body.theme-bold .sc-modes { counter-reset: mc; gap: var(--s3); }
+  body.theme-bold .sc-mode { counter-increment: mc; overflow: hidden; min-height: 296px; padding: var(--s5); border: 1px solid var(--hairline-2); border-top: 1px solid var(--hairline-2); background: var(--b-twill), linear-gradient(180deg, #171A1F, #0E1013); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%); transition: transform var(--t) var(--ease), background var(--t-fast), border-color var(--t-fast), color var(--t-fast); }
+  body.theme-bold .sc-mode::before { content: counter(mc, decimal-leading-zero); position: absolute; right: 14px; top: 6px; font: 900 italic 84px/1 var(--font); color: rgba(255, 255, 255, .06); pointer-events: none; }
+  body.theme-bold .sc-mode::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: var(--red); transform: scaleX(.28); transform-origin: left center; transition: transform var(--t) var(--ease); }
+  body.theme-bold .sc-mode b { font-size: 34px; letter-spacing: -.01em; }
+  body.theme-bold .sc-mode:not(.on):hover { transform: translateY(-6px); border-color: var(--red); background: var(--b-twill), linear-gradient(180deg, #1B1F25, #101215); }
+  body.theme-bold .sc-mode:not(.on):hover::after { transform: scaleX(1); }
+  body.theme-bold .sc-mode.on { transform: translateY(-6px); background: #F4F4F2; border-color: #fff; color: var(--bg); }
+  body.theme-bold .sc-mode.on::before { color: rgba(0, 0, 0, .07); }
+  body.theme-bold .sc-mode.on::after { transform: scaleX(1); }
+  body.theme-bold .sc-mode.on .sc-mode-k { color: #5C626B; }
+  body.theme-bold .sc-mode.on .sc-mode-t { color: #3A3F47; }
+  body.theme-bold .sc-mode-go { margin-bottom: 4px; clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
+  body.theme-bold .sc-mode.on .sc-mode-go { background: var(--red); color: #fff; }
+  body.theme-bold .sc-pickcard { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%); background: var(--b-twill), rgba(255, 255, 255, .03); }
+  body.theme-bold .sc-pickcard b { font-size: 26px; }
+  body.theme-bold .sc-pickcard.on { background: #F4F4F2; }
+
+  /* ── строки настроек: чёткие ряды с тонкими разделителями; выбранная — красная полоса 4px и светлее фон ── */
+  body.theme-bold .sc-rows { gap: 0; }
+  body.theme-bold .sc-row { background: transparent; border-bottom: 1px solid var(--hairline); box-shadow: inset 4px 0 0 transparent; font-weight: 800; letter-spacing: .05em; color: var(--text-2); }
+  body.theme-bold .sc-row.on { background: var(--lit); box-shadow: inset 4px 0 0 var(--red); color: #fff; }
+  body.theme-bold .sc-team { background: transparent; border-bottom: 1px solid var(--hairline); box-shadow: inset 4px 0 0 transparent; }
+  body.theme-bold .sc-team.on { background: var(--lit); box-shadow: inset 4px 0 0 var(--red); }
+  /* сегменты — скошенные «чипы»; выбранный красный с белым текстом */
+  body.theme-bold .sc-seg { gap: 3px; padding: 0; background: none; box-shadow: none; }
+  body.theme-bold .sc-seg button { background: var(--surface-2); color: var(--text-2); font-style: italic; clip-path: var(--b-chip); }
+  body.theme-bold .sc-seg button:not(.on):hover { background: var(--surface-3); color: #fff; }
+  body.theme-bold .sc-seg button.on { background: var(--red); color: #fff; }
+  body.theme-bold .sc-seg button.on.off { opacity: 1; }
+  /* ползунки: толще, красная заливка, десять делений */
+  body.theme-bold :is(#setup, .sc-ctl) input[type=range] { --fill: var(--red); --track: #2A2E35; --gap: #0E1013; height: 26px; }
+  body.theme-bold :is(#setup, .sc-ctl) input[type=range]::-webkit-slider-runnable-track { height: 10px; }
+  body.theme-bold :is(#setup, .sc-ctl) input[type=range]::-webkit-slider-thumb { width: 8px; height: 24px; margin-top: -7px; background: #fff; clip-path: polygon(2px 0, 100% 0, calc(100% - 2px) 100%, 0 100%); }
+  body.theme-bold :is(#setup, .sc-ctl) input[type=range]::-moz-range-track { height: 10px; }
+  body.theme-bold :is(#setup, .sc-ctl) input[type=range]::-moz-range-thumb { width: 8px; height: 24px; background: #fff; }
+  body.theme-bold :is(#setup, .sc-ctl) input[type=range]:hover::-webkit-slider-thumb { box-shadow: none; background: #fff; }
+  body.theme-bold .sc-ctl output { font-style: italic; font-weight: 900; }
+  /* вкладки: капс italic, активная — белая плашка с красной кромкой */
+  body.theme-bold .sc-tabs { border-bottom: 3px solid var(--hairline); }
+  body.theme-bold .sc-tabs button { padding: 10px 7px; font-size: 12px; font-style: italic; font-weight: 800; letter-spacing: .03em; border-bottom: 0; margin-bottom: 0; color: var(--text-3); clip-path: var(--b-chip); }
+  body.theme-bold .sc-tabs button.on { background: #F4F4F2; color: var(--bg); box-shadow: inset 0 -3px 0 var(--red); }
+  body.theme-bold .sc-steps button.done { color: var(--text-2); }
+  /* CTA: большая красная скошенная плашка со стрелкой, на выбранной / при наведении — белая */
+  body.theme-bold .sc-row.cta { display: flex; align-items: center; justify-content: space-between; border-bottom: 0; background: var(--red); color: #fff; font-size: 24px; letter-spacing: .02em; padding: var(--s4) var(--s6) var(--s4) var(--s5); clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%); box-shadow: none; transition: background var(--t-fast), color var(--t-fast); }
+  body.theme-bold .sc-row.cta::after { content: '›'; font: 900 italic 38px/.5 var(--font); transition: transform var(--t) var(--ease); }
+  body.theme-bold .sc-row.cta.on, body.theme-bold .sc-row.cta:hover { background: #F4F4F2; color: var(--bg); box-shadow: none; }
+  body.theme-bold .sc-row.cta.on::after, body.theme-bold .sc-row.cta:hover::after { transform: translateX(6px); }
+  @media (max-height: 780px) { body.theme-bold .sc-row.cta { font-size: 20px; padding: var(--s3) var(--s6) var(--s3) var(--s5); } }
+  /* боковые карточки и таблицы */
+  body.theme-bold .sc-plaque { border-left: 0; border-top: 4px solid var(--red); background: var(--b-slab); box-shadow: none; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%); }
+  body.theme-bold .sc-plaque-t { font-size: 28px; letter-spacing: -.005em; }
+  body.theme-bold .sc-card { border-top-width: 4px; background: var(--b-twill), var(--surface-1); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%); }
+  body.theme-bold .sc-card b { font-size: 24px; }
+  body.theme-bold .sc-drivers li { background: transparent; border-bottom: 1px solid var(--hairline); }
+  body.theme-bold .sc-keys h3 { padding-left: var(--s3); border-left: 4px solid var(--red); }
+  body.theme-bold .sc-cal span.next { clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+
+  /* ── окна: пауза, итоги, настройка болида — карбон, красная кромка 4px, скошенный верхний правый угол ── */
+  body.theme-bold :is(#menu .pause, #setup .sheet, #results .res) { background: var(--b-corner), var(--b-slab); border-top: 4px solid var(--red); box-shadow: none; clip-path: polygon(0 0, calc(100% - 28px) 0, 100% 28px, 100% 100%, 0 100%); }
+  body.theme-bold :is(#menu, #setup) .sheet-title { font-size: 44px; letter-spacing: -.012em; }
+  body.theme-bold #results h2 { font-size: 44px; letter-spacing: -.012em; }
+  body.theme-bold :is(#menu, #setup, #results) .sheet-kicker { display: inline-block; padding: 4px 22px 4px 12px; background: var(--red); color: #fff; font-style: italic; font-weight: 900; clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%); }
+  body.theme-bold #setup .sheet-title { font-size: 40px; }
+  body.theme-bold #menu .pause-item { font-style: italic; font-weight: 900; font-size: 16px; background: transparent; border-bottom: 1px solid var(--hairline); transition: background var(--t-fast), color var(--t-fast), transform var(--t) var(--ease); }
+  body.theme-bold #menu .pause-item:not(.on):hover { background: var(--surface-2); }
+  body.theme-bold #menu .pause-item.on { background: var(--red); color: #fff; box-shadow: none; transform: translateX(8px); clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
+  body.theme-bold #menu .pause-right, body.theme-bold #setup .desc { background: var(--well); box-shadow: inset 4px 0 0 var(--red); }
+  body.theme-bold #results li.me { background: #F4F4F2; color: var(--bg); box-shadow: inset 4px 0 0 var(--red); clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
+  body.theme-bold #results .res-actions button { clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
+  /* настройка болида (G): выбранная строка — красная полоса 4px, вкладки — толстое красное подчёркивание, italic */
+  body.theme-bold #setup .tabs button { font-style: italic; font-weight: 800; border-bottom-width: 3px; }
+  body.theme-bold #setup .tabs button.on { border-bottom-color: var(--red); }
+  body.theme-bold #setup .field { background: transparent; border-bottom: 1px solid var(--hairline); box-shadow: inset 4px 0 0 transparent; }
+  body.theme-bold #setup .field.on { background: var(--lit); box-shadow: inset 4px 0 0 var(--red); }
+  body.theme-bold #setup .field output { font-style: italic; font-weight: 900; }
+  body.theme-bold #setup .field.on output { color: #fff; }
+  body.theme-bold #setup .field.card.add { border: 1px dashed var(--hairline-2); }
+
+  /* ── HUD в гонке: характернее (italic-цифры, толще красные плашки), места и размеры блоков прежние ── */
+  body.theme-bold #lapbox .tag { height: 26px; font-size: 13px; letter-spacing: .05em; }
+  /* плашка режима не шире блока времени (10.12: «Гонка · … соперники» обрезалась) */
+  #lapbox .tag { max-width: 100%; box-sizing: border-box; overflow: hidden; white-space: nowrap; }
+  body.theme-bold #lapbox .lapnum, body.theme-bold #lapTime { font-style: italic; font-weight: 900; }
+  body.theme-bold #sectors i { height: 6px; }
+  body.theme-bold #delta { clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%); padding: 0 12px; font-style: italic; font-weight: 900; }
+  body.theme-bold :is(#lapbox, #tower, #telemetry, #mfd, #pitPlan) { background: var(--b-twill), var(--panel); }
+  body.theme-bold #tower .tw-head { box-shadow: inset 0 4px 0 var(--red); padding-top: 12px; border-bottom-color: var(--hairline); }
+  body.theme-bold #twList li { font-weight: 800; }
+  body.theme-bold #twList li.me { box-shadow: inset 4px 0 0 var(--red); clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+  body.theme-bold #telemetry { border-top-width: 4px; }
+  body.theme-bold #mfd .mfd-row.on { box-shadow: inset 4px 0 0 var(--red); }
+  body.theme-bold #notice, body.theme-bold #pitInfo { border-left-width: 8px; font-style: italic; font-weight: 900; }
+  body.theme-bold #dash .center { border-top: 3px solid var(--red); }
+  body.theme-bold #gear { font-style: italic; }
+  body.theme-bold #speed, body.theme-bold #batt { font-style: italic; font-weight: 900; }
+  body.theme-bold #mode { font-style: italic; font-weight: 900; }
+  body.theme-bold #replayBar .rp-tag, body.theme-bold #tutorial button:first-child { clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+  body.theme-bold #tutorial, body.theme-bold #lapview, body.theme-bold #replayBar { background: var(--b-twill), rgba(14, 16, 20, .95); }
+
+  /* ── появления (только transform/opacity через отдельные translate/scale) ── */
+  @media (prefers-reduced-motion: no-preference) {
+    body.theme-bold .sc-item.on::after { animation: b-wipe .2s var(--ease) both; }
+    body.theme-bold #screens.sc-enter .sc-shade { animation: ui-fade .24s ease-out both; }
+    body.theme-bold #screens.sc-enter:not([data-wide="1"]) .sc-shade::before, body.theme-bold #screens.sc-enter:not([data-wide="1"]) .sc-shade::after { animation: ui-rise .3s var(--ease) both; }
+    body.theme-bold #screens.sc-enter::before { animation: ui-wipe .3s var(--ease) both; }
+    body.theme-bold #menu:not([hidden]) .pause { animation: ui-up .28s var(--ease) both; }
+    body.theme-bold #screens.sc-enter .sc-col > *, body.theme-bold #screens.sc-enter .sc-nav > *, body.theme-bold #screens.sc-enter .sc-rows > * { animation-duration: .3s; }
+  }
 </style>
 </head>
 <body>

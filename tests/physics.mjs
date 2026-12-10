@@ -1801,6 +1801,68 @@ function hitWall(kmhIn, wallDeg) {
   check('подтягивание «Сложных»: рядом честно, отставшим до +8% (мощность ×2), лидерам до −3%', `0 м ${k(0)}, +20 м ${k(20)}, +150 м ${k(150).toFixed(3)}, +300 м ${k(300).toFixed(3)}, −60 м ${k(-60)}, −500 м ${k(-500).toFixed(3)}`, k(0) === 1 && k(20) === 1 && k(-60) === 1 && k(150) > 1.04 && Math.abs(k(300) - 1.08) < 1e-9 && k(2000) <= 1.08 + 1e-9 && Math.abs(k(-500) - 0.97) < 1e-9 && k(-3000) >= 0.97 - 1e-9)
 }
 
+// Режим «Аркада» (mode.js, vehicle.arcade): болид не ломается и не изнашивается, физика удара прежняя
+{
+  const mk = (arcade, extra = {}) => {
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 })
+    world.timestep = DT
+    const g = world.createRigidBody(RAPIER.RigidBodyDesc.fixed())
+    world.createCollider(RAPIER.ColliderDesc.cuboid(5000, 0.5, 5000).setTranslation(0, -0.5, 0).setCollisionGroups(STATIC_GROUPS), g)
+    world.createCollider(RAPIER.ColliderDesc.cuboid(20, 1, 0.5).setTranslation(0, 1, 40).setCollisionGroups(STATIC_GROUPS), g)
+    const v = createVehicle(RAPIER, world, { y: 0.05 }, TUNING)
+    if (arcade) {
+      v.wearOn = false // как в main.js startSession при «Аркаде»
+      v.arcade = true
+    }
+    Object.assign(v, extra)
+    return { world, v }
+  }
+  const crash = (arcade) => {
+    const { world, v } = mk(arcade)
+    v.body.setLinvel({ x: 0, y: 0, z: 250 / 3.6 }, true)
+    const ev = new RAPIER.EventQueue(true)
+    let reports = 0
+    let reported
+    let maxV = 0
+    for (let t = 0; t < 3; t += DT) {
+      stepVehicle(v, { throttle: 0.3, brake: 0, steer: 0 }, DT, () => 'asphalt')
+      world.step(ev)
+      collectImpacts(ev, (_, r) => {
+        reports++
+        reported = r
+      })
+      if (t > 1) maxV = Math.max(maxV, Math.abs(v.state.speedKmh))
+    }
+    return { v, reports, reported, maxV }
+  }
+  const a = crash(true)
+  const s = crash(false)
+  const dmgSum = Object.entries(a.v.damage).reduce((t, [k, x]) => t + (k === 'lost' ? x.reduce((q, y) => q + y, 0) : x), 0)
+  check('аркада: лоб в стену на 250 км/ч — ни повреждений, ни схода, ни флага; удар по-прежнему гасит скорость и даёт звук', `повреждений ${dmgSum}, сход ${retireReason(a.v) ?? 'нет'}, флаг ${mechanicalFlag(a.v) ?? 'нет'}, скорость после ${a.maxV.toFixed(0)} км/ч, сообщений об ударе ${a.reports}${a.reported ? ` (сила ${a.reported.sev.toFixed(2)})` : ''}; симулятор: монокок ${Math.round(s.v.damage.chassis * 100)}%`, dmgSum === 0 && !retireReason(a.v) && !mechanicalFlag(a.v) && a.maxV < 20 && a.reports > 0 && a.reported.arcade && a.reported.sev > 0.9 && retireReason(s.v) === 'Монокок разрушен')
+
+  // 90 с газа, торможений и виляния (шины, тормоза и мотор работают на пределе): в аркаде ничего не стирается и не греется
+  const grind = (arcade) => {
+    const { v, world } = mk(arcade, { engineHeat: 0.3 })
+    v.pu.failed = true // даже «убитый» мотор в аркаде тянет как новый
+    setFuel(v, 5)
+    v.body.setTranslation({ x: 0, y: 0.05, z: -3000 }, true)
+    const fuel0 = v.fuel
+    let speedMax = 0
+    for (let t = 0; t < 90; t += DT) {
+      const phase = Math.floor(t / 10) % 3 === 2 ? 1 : 0
+      stepVehicle(v, { throttle: phase ? 0 : 0.6, brake: phase ? 0.8 : 0, steer: Math.sin(t * 1.3) > 0 ? 1 : -1 }, DT, () => 'asphalt')
+      world.step()
+      speedMax = Math.max(speedMax, v.state.speedKmh)
+    }
+    return { v, fuel0, speedMax }
+  }
+  const ga = grind(true)
+  const gs = grind(false)
+  const wearMax = Math.max(...ga.v.tyres.map((x) => x.wear))
+  check('аркада: за 90 с на пределе шины не стираются, не перегреваются и не прокалываются, тормоза и мотор не греются', `износ ${wearMax}, шины ${ga.v.tyres.map((x) => x.temp.toFixed(0)).join('/')}°, тормоза ${ga.v.brakeTemp.map((x) => x.toFixed(0)).join('/')}°, мотор ${ga.v.engineHeat}, макс. скорость ${ga.speedMax.toFixed(0)}; симулятор: износ ${Math.max(...gs.v.tyres.map((x) => x.wear)).toFixed(2)}`, wearMax === 0 && ga.v.tyres.every((x) => !x.puncture && x.temp === 80) && ga.v.brakeTemp.every((x) => x === ga.v.brakeTemp[0]) && ga.v.engineHeat === 0.3 && ga.speedMax > 60 && Math.max(...gs.v.tyres.map((x) => x.wear)) > 0.005)
+  check('аркада: топливо не убывает, мотор не отказывает', `было ${ga.fuel0.toFixed(2)} кг, стало ${ga.v.fuel.toFixed(2)} кг, ДВС ${ga.v.pu.ice}; симулятор: ${gs.v.fuel.toFixed(2)} кг`, ga.v.fuel === ga.fuel0 && ga.v.fuel > 0 && gs.v.fuel < gs.fuel0 && gs.v.fuel < ga.v.fuel)
+}
+
 const failed = results.filter((r) => !r.ok)
 console.log(failed.length ? `\nНе прошло: ${failed.length} из ${results.length}` : `\nВсё прошло: ${results.length} проверок`)
 process.exit(failed.length ? 1 : 0)

@@ -30,6 +30,7 @@ import { wheelsOut, createLimits } from './limits.js'
 import { COMPOUNDS, COMPOUND_ORDER, freshTyres, freshDamage, freshPowerUnit, freshBrakes, setFuel, fuelForRace, FUEL_PER_KM } from './wear.js'
 import { createPitLane, pitEntryHit, createPitStop, defaultPlan, pitLimiter, rainTyreFor } from './pit.js'
 import { RACE_LAPS, TWO_COMPOUND_MIN_LAPS } from './race.js'
+import { isArcade, setArcade } from './mode.js'
 import { settings, QUALITY } from './settings.js'
 import { createScreens } from './screens.js'
 import { retireReason, mechanicalFlag, ORANGE_LAPS, judgeContact, contactPenalty, nextPenalty, DRIVE_LAPS, DRIVE_LATE } from './stewards.js'
@@ -127,12 +128,20 @@ async function main() {
   const floodlights = createFloodlights(scene, track, renderer)
   floodlights.cars([car.group])
   // время суток: свет и небо (env) и фонари — вместе; шейдеры под новый набор источников — сразу в фоне
-  const setNight = (k) => {
+  // Подвисание при смене дня и ночи (Рома: «переключил на день — залагало на секунду»): ночью меняется набор источников света
+  // (12 фонарей, тень луны) — three.js пересобирает под него шейдеры ВСЕХ материалов. Теперь обе половины суток прогреты
+  // при загрузке (warmShaders ниже), и переключение — выбор готовой программы, без сборки.
+  let nightNow = 0
+  const applyNight = (k) => {
+    nightNow = k
     env.setNight(k)
     floodlights.setNight(k)
     post.night = k
     setLookNight(k)
-    renderer.compileAsync(scene, camera).catch(() => {})
+  }
+  const setNight = (k) => {
+    if (k === nightNow) return
+    applyNight(k)
   }
 
   const pose = track.startPose
@@ -359,7 +368,13 @@ async function main() {
   const replay = createReplay({ camera, axis: track.axis, length: track.length })
   // механики на пит-стопе (crew.js): модель грузится в фоне, без неё пит-стоп как раньше
   let crew = null
-  if (lane) new GLTFLoader().loadAsync('/models/crew.glb').then((g) => (crew = createCrew(scene, g, lane))).catch(() => {})
+  let warmShaders = null // прогрев шейдеров под условия (задаётся перед показом меню, ниже)
+  if (lane) new GLTFLoader().loadAsync('/models/crew.glb').then((g) => {
+        crew = createCrew(scene, g, lane)
+        // механики появились после прогрева — их шейдеры в фоне, не на первом пит-стопе
+        warmShaders?.(post.target, nightNow)
+        warmShaders?.(post.target, nightNow ? 0 : 1)
+      }).catch(() => {})
   const crewStops = []
   function updateCrew(dt) {
     if (!crew) return
@@ -606,6 +621,9 @@ async function main() {
     vehicle.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
     vehicle.steerIn = vehicle.steerCmd = vehicle.steerVel = vehicle.delta = 0
     vehicle.throttle = vehicle.brake = 0
+    setArcade(false) // онлайн — всегда симулятор
+    vehicle.wearOn = true
+    vehicle.arcade = false
     vehicle.compound = COMPOUNDS[s.compound] ? s.compound : 'medium' // шины на старт — выбор в лобби
     useBuild(s.builds === 'same' ? STOCK_BUILD : build) // комната «одинаковые болиды» — у всех стандартная сборка
     vehicle.tyres = freshTyres(80)
@@ -750,6 +768,10 @@ async function main() {
       vehicle.pu = season.pu
     }
     document.body.classList.remove('menu-mode')
+    // режим: «Аркада» — без износа, топлива и поломок (mode.js); в чемпионате всегда симулятор
+    setArcade(o.rules === 'arcade' && !seasonRace)
+    vehicle.wearOn = !isArcade()
+    vehicle.arcade = isArcade()
     botLevel = o.mode === 'race' && canRace ? o.level : 'off'
     startCompound = o.compound
     raceLaps = o.laps
@@ -912,16 +934,16 @@ async function main() {
     if (race) replay.begin([{ id: 'player', name: playerName(), paint: livery.primary, car }, ...bots.list.map((b) => ({ id: b.id, name: b.name, paint: b.paint, car: b.car }))], sc)
     else replay.stop()
     // топливо — только в гонке: бак на дистанцию с запасом в круг, у всех одинаковый (в заезде на время бак не тратится)
-    const tank = race ? fuelForRace(raceLaps, track.length) : 0
+    const tank = race && !isArcade() ? fuelForRace(raceLaps, track.length) : 0 // в аркаде топлива нет
     botFail = null
     ruleWarn = 0
-    if (race && raceLaps >= 2 && bots?.list.length && Math.random() < BOT_FAIL_CHANCE) {
+    if (race && !isArcade() && raceLaps >= 2 && bots?.list.length && Math.random() < BOT_FAIL_CHANCE) {
       const b = bots.list[Math.floor(Math.random() * bots.list.length)]
       botFail = { id: b.id, at: (0.3 + Math.random() * (raceLaps - 0.8)) * track.length }
     }
     setFuel(vehicle, tank)
     for (const b of bots?.list ?? []) setFuel(b.v, tank)
-    hud.setMode(race ? `${sprintRace ? 'Спринт' : 'Гонка'} · ${AI_LEVELS[botLevel].name.toLowerCase()} соперники` : quali ? `${sprintRace ? 'Спринт-квалификация' : 'Квалификация'} · круг 1 из ${QUALI_LAPS}` : 'Заезд на время')
+    hud.setMode(race ? `${sprintRace ? 'Спринт' : 'Гонка'} · ${AI_LEVELS[botLevel].name.toLowerCase()}` : quali ? `${sprintRace ? 'Спринт-квал.' : 'Квалификация'} · круг 1/${QUALI_LAPS}` : 'Заезд на время')
     vehicle.body.setTranslation({ x: s.x, y: (s.y || 0) + 0.05, z: s.z }, true)
     vehicle.body.setRotation({ x: 0, y: Math.sin(s.yaw / 2), z: 0, w: Math.cos(s.yaw / 2) }, true)
     vehicle.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
@@ -990,6 +1012,7 @@ async function main() {
     else if (k === 'feel') rig.feelK = v / 100
     else if (k === 'fov') rig.fovK = v / 100
     else if (k === 'hud') document.documentElement.style.setProperty('--hud', v / 100)
+    else if (k === 'theme') document.body.classList.toggle('theme-bold', v === 'bold')
     else if (k === 'units') hud.setUnits(v)
     else if (k === 'minimap') document.body.classList.toggle('no-minimap', !v)
     else if (k === 'camera' && !inMenu) rig.setMode(v)
@@ -1014,11 +1037,45 @@ async function main() {
     } else enterMenu()
   })
 
-  // шейдеры компилируем до показа: иначе первый показ материала (зеркало, дождь, ночь, новые шины) даёт подвисание
-  await renderer.compileAsync(scene, camera)
+  // шейдеры компилируем до показа: иначе первый показ материала (зеркало, дождь, ночь, новые шины) даёт подвисание.
+  // Программа зависит от: цели рисования (кадр игры — цель размытия с тоном; зеркала — обычная цель без тона), набора
+  // источников света (день / ночь), включённых теней. Раньше грели только «экран» — а кадр идёт в цель размытия, и ВСЕ шейдеры
+  // собирались заново на первом кадре; зеркала (первый вход в кабину) — ещё раз; ночь — ещё раз.
+  const mirrorRT = new THREE.WebGLRenderTarget(4, 4)
+  // запускаем сборку под заданные условия (цель, время суток, тени) и сразу возвращаем всё как было: сама сборка идёт
+  // в видеодрайвере параллельно, ждём только готовности (Promise)
+  warmShaders = (target, k, shadows = renderer.shadowMap.enabled) => {
+    const was = { k: nightNow, shadows: renderer.shadowMap.enabled }
+    if (k !== nightNow) applyNight(k)
+    renderer.shadowMap.enabled = shadows
+    renderer.setRenderTarget(target)
+    const done = renderer.compileAsync(scene, camera).catch(() => {})
+    renderer.setRenderTarget(null)
+    renderer.shadowMap.enabled = was.shadows
+    if (was.k !== nightNow) applyNight(was.k)
+    return done
+  }
+  const nightOther = nightNow ? 0 : 1
+  await Promise.all([warmShaders(post.target, nightNow), warmShaders(post.target, nightOther)])
+  // один настоящий кадр в «другой» половине суток: фон (куб ↔ картинка), свечение ночью (десяток программ и цели), тени
+  // фонарей (карты теней создаются при первом кадре) — всё, что не берёт compile
+  const nightHome = nightNow
+  applyNight(nightOther)
+  post.render(scene, camera, true)
+  applyNight(nightHome)
+  post.reset()
+  // остальное (зеркала, переключение теней в настройках качества) — в фоне, когда уже показано меню
+  const warmRest = () =>
+    Promise.all([
+      warmShaders(mirrorRT, 0),
+      warmShaders(mirrorRT, 1),
+      warmShaders(post.target, 0, !renderer.shadowMap.enabled),
+      warmShaders(post.target, 1, !renderer.shadowMap.enabled),
+    ])
   document.getElementById('loader').classList.add('done')
   // после загрузки — главное меню; гонка начинается по кнопке «Гонка» или «Заезд на время»
   enterMenu()
+  setTimeout(() => warmRest().catch(() => {}), 1500) // когда меню уже показано и кадры идут ровно
   // первый запуск: предложить обучение
   if (tutorial.offerNeeded && !useTest) tutorial.offer(startTutorial)
   // сменили трассу в настройке заезда — после перезагрузки сразу на следующий шаг
@@ -1043,6 +1100,12 @@ async function main() {
 
   let acc = 0
   let last = performance.now()
+  // вернулись во вкладку: кадров не было, `last` старый — первый кадр получил бы скачок времени (физика догоняет до 24 шагов за раз)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return
+    last = performance.now()
+    acc = 0
+  })
   // Автоматическое разрешение (Рома 01.11: «иногда подлагивает, картинка резкая, хотя плавно всё включено»): на тяжёлой сцене
   // (Спа: лес, тени 4096, «Максимум» — картинка вдвое больше экрана) кадр иногда не успевает в 16,7 мс, и экран показывает
   // прошлый — рывок. Каждые 30 кадров смотрим средний промежуток между кадрами: дольше цели на 10% — масштаб картинки −10%
@@ -1249,7 +1312,7 @@ async function main() {
     // 120 Гц кадр иногда приходил на 2 мс раньше, пропускался, и выходил кадр в 25 мс: рывок (Рома 30.10: «картинка дрожит»)
     const maxFps = settings.get('fps')
     if (maxFps && now - last < 750 / maxFps) return
-    const dt = Math.min(0.1, (now - last) / 1000)
+    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000))
     last = now
     dynamicResolution(now, !inMenu && !menu.isOpen() && !ui.isOpen() && !setupScreen.isOpen() && !replay.active)
 
@@ -1449,9 +1512,11 @@ async function main() {
       collectImpacts(
         events,
         (v, r) => {
-          if (v === vehicle) hud.notify(`Повреждение: ${r.hits.join(', ')}`, true, 3)
-          marks.debris.spawn(v, r, v === vehicle ? livery.primary : bots?.list.find((b) => b.v === v)?.paint)
-          ;(v === vehicle ? car : bots?.list.find((b) => b.v === v)?.car)?.dent(r)
+          if (!r.arcade) {
+            if (v === vehicle) hud.notify(`Повреждение: ${r.hits.join(', ')}`, true, 3)
+            marks.debris.spawn(v, r, v === vehicle ? livery.primary : bots?.list.find((b) => b.v === v)?.paint)
+            ;(v === vehicle ? car : bots?.list.find((b) => b.v === v)?.car)?.dent(r)
+          }
           sound.hit(r.sev, v.body.translation()) // громкость и сторона — по месту удара относительно камеры
         },
         (a, b, force) => {
@@ -1666,7 +1731,8 @@ async function main() {
           quali.seen = laps.state.completed
           quali.times.push(laps.state.lastLap)
         }
-        const text = `${sprintRace ? 'Спринт-квалификация' : 'Квалификация'} · круг ${Math.min(Math.max(laps.state.lap, 1), QUALI_LAPS)} из ${QUALI_LAPS}` + (quali.times.length ? ` · лучший ${formatTime(Math.min(...quali.times))}` : '')
+        // коротко: плашка не шире блока времени (272 px; 10.12 «… · круг 2 из 3 · лучший …» обрезалось)
+        const text = `${sprintRace ? 'Спринт-квал.' : 'Квалификация'} · ${Math.min(Math.max(laps.state.lap, 1), QUALI_LAPS)}/${QUALI_LAPS}` + (quali.times.length ? ` · ${formatTime(Math.min(...quali.times))}` : '')
         if (text !== quali.text) hud.setMode((quali.text = text))
         if (laps.state.lap > QUALI_LAPS) finishQuali()
       }
@@ -1771,7 +1837,7 @@ async function main() {
       }
     }
     // правило двух составов: на первом круге — напомнить, за два круга до финиша без смены шин — предупредить
-    if (race?.state.running && !paused && race.state.laps >= TWO_COMPOUND_MIN_LAPS && !retired) {
+    if (race?.state.running && !paused && race.state.laps >= TWO_COMPOUND_MIN_LAPS && !retired && !isArcade()) {
       const me = race.car('player')
       const dry = ![...me.compounds].some((c) => c === 'intermediate' || c === 'wet')
       if (dry && me.compounds.size === 1) {

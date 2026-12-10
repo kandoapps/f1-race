@@ -156,6 +156,48 @@ function grassShader(m) {
   m.needsUpdate = true
 }
 
+// бетон, ограждения и барьеры (02.12, Рома: «сделать получше материалы»): ровный цвет → пятна, подтёки сверху вниз и
+// мелкое зерно. Те же 2–3 выборки готового шума, что у асфальта, цена — как у обычной текстуры. Вертикальные подтёки:
+// шум растянут по высоте (по горизонтали шкала мелкая, по высоте — крупная). Умножает цвет материала, не подменяет его.
+const CONCRETE = /бетон|tecpro|^ограждение/i
+const GRAVEL = /^гравий/i
+const CONCRETE_FN = /* glsl */ `
+varying vec3 vLkWorld;
+${NOISE}
+vec3 lkConcrete() {
+  vec3 w = vLkWorld;
+  float u = w.x * 0.8 + w.z * 0.6;
+  float blot = lkFbmR(vec2(u * 0.9, w.y * 0.9) + 7.0);
+  float streak = lkFbmG(vec2(u * 1.6, w.y * 0.07));
+  float fine = lkFine(vec2(u, w.y) * 6.0);
+  float k = (0.84 + 0.3 * blot) * (0.88 + 0.24 * streak) * (0.95 + 0.1 * fine);
+  return vec3(k) * mix(vec3(1.0), vec3(0.93, 0.96, 1.0), streak);
+}`
+const GRAVEL_FN = /* glsl */ `
+varying vec3 vLkWorld;
+${NOISE}
+vec3 lkGravel() {
+  vec2 w = vLkWorld.xz;
+  float f = lkFine(w * 5.0);
+  float g = lkFbmG(w * 0.3 + 3.0);
+  return vec3((0.8 + 0.4 * f) * (0.88 + 0.24 * g));
+}`
+
+function surfaceShader(m, fn, call, key) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.lkNoiseTex = lkNoise
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLkWorld;')
+      .replace('#include <worldpos_vertex>', WORLD_VARYING)
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + fn)
+      .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 lkC = ' + call + ';\ndiffuseColor.rgb *= lkC;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= lkC;')
+  }
+  m.customProgramCacheKey = () => key
+  m.needsUpdate = true
+}
+
 // время суток: 0 — день, 1 — ночь
 export function setLookNight(k) {
   lkBase.value = BASE_DAY + (BASE_NIGHT - BASE_DAY) * k
@@ -176,6 +218,14 @@ export function dressCircuit(root) {
       } else if (GRASS.test(m.name) && !o.isInstancedMesh && !done.has(m)) {
         grassShader(m)
         done.add(m)
+      } else if (!o.isInstancedMesh && !done.has(m) && !m.transparent && !m.isShaderMaterial && m.isMeshStandardMaterial) {
+        if (CONCRETE.test(m.name)) {
+          surfaceShader(m, CONCRETE_FN, 'lkConcrete()', 'lk-concrete')
+          done.add(m)
+        } else if (GRAVEL.test(m.name)) {
+          surfaceShader(m, GRAVEL_FN, 'lkGravel()', 'lk-gravel')
+          done.add(m)
+        }
       }
     }
   })

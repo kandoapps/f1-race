@@ -40,6 +40,7 @@ export const DEFAULTS = {
   minimap: true, // мини-карта
   ghost: true, // призрак лучшего круга в заезде на время и квалификации
   line: 'off', // гоночная линия на асфальте: off | brake (только где тормозить) | full (racingline.js)
+  theme: 'bold', // оформление интерфейса: bold (новое: скошенные плашки, красные полосы) | classic (прежнее) — index.html, класс theme-bold на body
   halo: 'fade', // halo из кабины: fade (полупрозрачный) | show | hide — Рома 31.10: «палка перед глазами закрывает поворот»
 }
 
@@ -49,6 +50,7 @@ try {
   // берём только известные ключи того же типа: старые или битые значения не ломают игру
   for (const k of Object.keys(DEFAULTS)) if (typeof saved[k] === typeof DEFAULTS[k]) data[k] = saved[k]
   if (!QUALITY[data.quality]) data.quality = DEFAULTS.quality
+  if (data.theme !== 'bold' && data.theme !== 'classic') data.theme = DEFAULTS.theme
 } catch {
   // нет хранилища или файл повреждён — настройки по умолчанию
 }

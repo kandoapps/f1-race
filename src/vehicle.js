@@ -5,7 +5,7 @@
 // Rapier только интегрирует кузов как твёрдое тело. Настройка болида — TUNING.setup.
 // Износ шин, повреждения и износ мотора — wear.js: здесь только применяются их множители.
 import { TUNING, setupPhysics, aeroOf, engineBrakeOf, damperOf, steerLockOf, coolDragOf, ballastOf } from './tuning.js'
-import { freshTyres, tyreGrip, updateTyres, freshDamage, aeroDamage, applyImpact, freshPowerUnit, updatePowerUnit, powerFactor, suspDamageAt, SUSP_BROKEN, updateEngineHeat, freshBrakes, brakeEff, updateBrakes, updateFuel } from './wear.js'
+import { freshTyres, tyreGrip, updateTyres, freshDamage, aeroDamage, applyImpact, freshPowerUnit, updatePowerUnit, powerFactor, suspDamageAt, SUSP_BROKEN, updateEngineHeat, freshBrakes, brakeEff, updateBrakes, updateFuel, arcadeImpact } from './wear.js'
 
 // кузов → болид: по коллайдеру из событий удара Rapier найти, чей это болид.
 // Дескрипторы коллайдеров свои у каждого мира физики: на сервере несколько комнат (миров) в одном процессе,
@@ -59,12 +59,13 @@ export function collectImpacts(events, onImpact, onContact, world = null) {
       v.impactT = IMPACT_TIME
       // тряска камеры: чем сильнее удар, тем резче (200 кН и больше — на полную)
       v.impactShake = Math.max(v.impactShake, clamp(e.totalForceMagnitude() / 200000, 0.2, 1))
-      if (v.wearOn && !v.autopilot) hit.add(v) // автопилот пит-стопа: новых повреждений нет
+      if ((v.wearOn || v.arcade) && !v.autopilot) hit.add(v) // автопилот пит-стопа: новых повреждений нет
     }
   })
   for (const v of hit) {
     const lv = v.body.linvel()
-    const r = applyImpact(v, lv.x - v.prevVel.x, lv.z - v.prevVel.z, v.rand)
+    // аркада (v.arcade): удар ничего не ломает, наружу уходит только сила (звук); физика отскока та же
+    const r = v.wearOn ? applyImpact(v, lv.x - v.prevVel.x, lv.z - v.prevVel.z, v.rand) : arcadeImpact(lv.x - v.prevVel.x, lv.z - v.prevVel.z)
     if (r && onImpact) onImpact(v, r)
   }
 }
@@ -268,6 +269,7 @@ export function createVehicle(RAPIER, world, spawn = {}, T = TUNING) {
     massFuel: 0, // сколько топлива сейчас учтено в массе кузова
     events: [], // что случилось за шаг (прокол, отказ мотора) — main показывает игроку
     wearOn: wear,
+    arcade: false, // аркада: wearOn выключен, но удары всё равно сообщаются (звук) — ставит main.js / bots.js
     wet: 0, // насколько мокрая трасса 0…1 (погода, main.js); шины держат по wetGrip
   }
   v.hullCar = hullCar
@@ -473,7 +475,7 @@ function stepVehicleRaw(v, input, dt, surfaceAt) {
       const force = T.maxDriveForce + (T.boostForce * deploy) / T.boostPower // «Зарядка» тягу забирает
       const power = T.power + deploy
       const dry = v.fuelOn && v.fuel <= 0 // бак пуст — мотор глохнет
-      drive = dry ? 0 : Math.min(force * map, power / Math.max(Math.abs(fwdSpeed), 1)) * throttle * powerFactor(v.pu, v.engineHeat)
+      drive = dry ? 0 : Math.min(force * map, power / Math.max(Math.abs(fwdSpeed), 1)) * throttle * (v.wearOn ? powerFactor(v.pu, v.engineHeat) : 1)
     }
   } else if (brakePedal > 0.001) {
     // hold — стоим в боксе: тормоз держит на месте и не включает задний ход (иначе болид в пит-стопе сам едет назад)

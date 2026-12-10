@@ -14,6 +14,7 @@ import { freshTyres } from './wear.js'
 import { createPitStop, defaultPlan, rainTyreFor } from './pit.js'
 import { retireReason, mechanicalFlag } from './stewards.js'
 import { TWO_COMPOUND_MIN_LAPS } from './race.js'
+import { isArcade } from './mode.js'
 import { buildTuning, randomBuild, lapForecast, STOCK_BUILD } from './build.js'
 
 export const BOT_COUNT = 11 // с игроком 12 болидов (Рома 28.10)
@@ -134,6 +135,7 @@ export function createBots({ RAPIER, world, scene = null, track, car = NO_CAR, l
 
   function wantsPit(b, lap, laps) {
     if (!lane || lap < 1 || lap > laps) return false
+    if (isArcade()) return false // аркада: шины не стираются, правила двух составов нет — боты в боксы не заезжают
     const t = b.v.tyres
     const wear = (t[0].wear + t[1].wear + t[2].wear + t[3].wear) / 4
     if (t.some((x) => x.puncture)) return true
@@ -196,6 +198,10 @@ export function createBots({ RAPIER, world, scene = null, track, car = NO_CAR, l
         const T = buildTuning(build, { ...SETUP_DEFAULT })
         const v = createVehicle(RAPIER, world, { x: p.x, y: (p.y || 0) + 0.05, z: p.z, yaw: p.yaw }, T)
         // стартовые шины и план: мягкие — заезд на 2–3-м круге, средние — на 3-м
+        if (isArcade()) {
+          v.wearOn = false // без износа, перегрева и поломок (как у игрока)
+          v.arcade = true
+        }
         v.compound = rand() < 0.55 ? 'soft' : 'medium'
         v.tyres = freshTyres(80)
         v.rand = rand

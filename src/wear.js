@@ -106,6 +106,13 @@ const CHASSIS_K = 0.035 // доля монокока на 1 м/с сверх: н
 
 // удар: dvx, dvz — изменение скорости кузова за шаг сверх того, что дают шины и мотор (мир, м/с).
 // Направление удара в осях болида решает, что ломается. rand — для прокола. Возвращает, что сломалось.
+// Аркада: удар ничего не ломает, но звук и тряска зависят от силы. Возвращает { sev, hits: [], arcade: true } или null.
+export function arcadeImpact(dvx, dvz) {
+  const dv = Math.hypot(dvx, dvz)
+  if (dv < IMPACT_MIN) return null
+  return { sev: Math.min(1, (dv - IMPACT_MIN) / 22), hits: [], arcade: true }
+}
+
 export function applyImpact(v, dvx, dvz, rand = Math.random) {
   const dv = Math.hypot(dvx, dvz)
   if (dv < IMPACT_MIN) return null

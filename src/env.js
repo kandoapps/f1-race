@@ -106,11 +106,10 @@ export function createEnvironment(renderer, scene) {
   let day = null // дневное небо (daySky) — строится один раз
   let night = 0
   let gloom = 0
-  let sky = null
-  let envTarget = null
+  let nightSky = null // ночное небо и его отражения — строятся один раз и держатся (раньше каждая смена дня на ночь рисовала звёзды и PMREM заново)
   let skyNight = -1 // для какой ночи нарисовано небо
 
-  // небо и отражения — перерисовываем, только когда время суток сменилось
+  // небо и отражения — меняем ссылки, только когда время суток сменилось (обе картинки уже готовы: переключение без работы)
   function rebuildSky() {
     if (skyNight === night) return
     skyNight = night
@@ -120,14 +119,13 @@ export function createEnvironment(renderer, scene) {
       scene.environment = day.env.texture
       return
     }
-    const next = skyTexture(night)
-    const nextEnv = pmrem.fromEquirectangular(next)
-    sky?.dispose()
-    envTarget?.dispose()
-    sky = next
-    envTarget = nextEnv
-    scene.background = sky
-    scene.environment = envTarget.texture
+    // ночь бывает только полной (0 или 1): небо со звёздами рисуем для неё один раз
+    if (!nightSky) {
+      const tex = skyTexture(1)
+      nightSky = { tex, env: pmrem.fromEquirectangular(tex) }
+    }
+    scene.background = nightSky.tex
+    scene.environment = nightSky.env.texture
   }
 
   scene.environmentIntensity = 0.9

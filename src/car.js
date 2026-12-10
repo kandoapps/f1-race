@@ -301,6 +301,68 @@ function decalContrast(list, primary, secondary) {
   }
 }
 
+// Материалы болида (02.12, Рома: «сделать получше материалы»). Всё здесь — числа у уже загруженных материалов, ДО первой
+// отрисовки (программа шейдера собирается один раз): ни новых текстур, ни пересборки в кадре. Окружение для отражений —
+// общее, scene.environment из env.js (своего PMREM нет). Правила перекраски те же: `paint*` — только цвет и числа лака,
+// без новых текстур; логотипы и номер — отдельные `decal_*`. `setFinish` берёт «глянец» из этих же чисел (finishBase).
+const CLEARCOAT_PAINT = ['paint', 'paint_livery', 'paint_secondary', 'accent_blue']
+const CARBON = ['louvre_floor_carbon', 'carbon_twill_2x2_gloss_solid']
+const BRIGHT_METAL = ['brake_caliper_anodised', 'rim_magnesium', 'wheel_nut', 'brake_bolt_titanium', 'Анодированное_кольцо', 'Обод_точёный', 'sw_alu']
+function polishBody(materials) {
+  // автомобильный лак: плотная основа с лёгким металликом и тонкий глянцевый слой сверху (чёткие отражения неба и огней)
+  for (const n of CLEARCOAT_PAINT) {
+    const m = materials[n]
+    if (!m?.isMeshPhysicalMaterial) continue
+    // без металлика: он гасит цвет, и красный уходит в розовый (проверено 10.12); металлик — отдельное покрытие в гараже
+    m.roughness = 0.42
+    m.metalness = 0.02
+    m.clearcoat = 0.7
+    m.clearcoatRoughness = 0.08
+    m.envMapIntensity = 0.95
+  }
+  // карбон под лаком: лак глянцевый, плетение (карта и нормаль из модели) читается рельефнее
+  for (const n of CARBON) {
+    const m = materials[n]
+    if (!m) continue
+    if (m.isMeshPhysicalMaterial) {
+      m.clearcoat = 1
+      m.clearcoatRoughness = 0.05
+    }
+    if (m.normalMap) m.normalScale.set(1.3, 1.3)
+    m.envMapIntensity = 1.05
+  }
+  if (materials.carbon_floor_matte) {
+    materials.carbon_floor_matte.roughness = 0.62 // днище: матовое, без лака
+    materials.carbon_floor_matte.envMapIntensity = 0.7
+  }
+  // halo и опоры — титан: тёмный, чуть тёплый металл с мягким блеском (не чёрный пластик)
+  const ti = materials.metal_titanium_dark
+  if (ti) {
+    ti.color.setRGB(0.27, 0.27, 0.285)
+    ti.metalness = 1
+    ti.roughness = 0.33
+    ti.envMapIntensity = 1.15
+  }
+  for (const n of BRIGHT_METAL) if (materials[n]) materials[n].envMapIntensity = 1.2
+  // резина: без «молочной» ткани (sheen дорог в шейдере и светит боковину), глухие отражения
+  for (const n of ['tyre_tread_soft', 'tyre_sidewall_soft']) polishWheel(materials[n])
+}
+// диски и тормоза из wheels.glb: металл блестит ровнее, резина — глухая; вызывается для каждого материала один раз
+function polishWheel(m) {
+  if (!m || m.userData.polished) return
+  m.userData.polished = true
+  if (/^tyre_/.test(m.name)) {
+    if (m.isMeshPhysicalMaterial) m.sheen = 0
+    m.envMapIntensity = 0.5
+    m.roughness = Math.max(m.roughness, 0.9)
+  } else if (/металл|Золото|Крашеный/.test(m.name) || m.name === 'rim_magnesium') {
+    m.envMapIntensity = 1.2
+  } else if (m.name === 'brake_disc') {
+    m.roughness = 0.6
+    m.envMapIntensity = 0.9
+  }
+}
+
 const SHADOW_MIN = 0.2 // м: радиус детали, с которого она отбрасывает тень
 
 // Загружает модель болида, подготавливает её к игре и привязывает к физике.
@@ -348,6 +410,8 @@ export async function loadCar(url, renderer, onProgress) {
     }
   })
 
+  polishBody(materials)
+
   // боковины под состав: красная — из модели, жёлтую и белую делаем из неё же (пока картинка ещё не выгружена)
   const sidewallMats = { soft: materials.tyre_sidewall_soft }
   if (materials.tyre_sidewall_soft?.map?.image) {
@@ -394,6 +458,7 @@ export async function loadCar(url, renderer, onProgress) {
       if (!o.isMesh) return
       o.castShadow = true
       o.receiveShadow = true
+      for (const m of [].concat(o.material)) polishWheel(m)
       for (const m of [].concat(o.material))
         for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) {
           if (!m[key]) continue

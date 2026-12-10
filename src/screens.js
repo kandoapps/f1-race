@@ -64,7 +64,7 @@ export function createScreens(ctx) {
   let sel = {} // выбранный пункт по экрану
   let tab = 0 // вкладка настроек
   let garageTab = 'livery' // вкладка гаража: livery | pilot | build
-  let session = { mode: ctx.canRace ? 'race' : 'time', level: 'medium', laps: 5, compound: 'medium', slot: 11, weather: 'dry', time: 'day', ...ctx.session }
+  let session = { mode: ctx.canRace ? 'race' : 'time', level: 'medium', laps: 5, compound: 'medium', slot: 11, weather: 'dry', time: 'day', rules: 'sim', ...ctx.session }
   try {
     Object.assign(session, JSON.parse(localStorage.getItem(SESSION_KEY) || '{}'))
   } catch {
@@ -72,6 +72,7 @@ export function createScreens(ctx) {
   }
   if (!ctx.canRace) session.mode = 'time'
   session.level = levelOf(session.level) // «Лёгких» больше нет
+  if (session.rules !== 'arcade') session.rules = 'sim'
   const saveSession = () => {
     try {
       localStorage.setItem(SESSION_KEY, JSON.stringify(session))
@@ -131,6 +132,10 @@ export function createScreens(ctx) {
       session.time = v
       ctx.previewTime?.(v)
     }, { hint: () => (session.time === 'night' ? 'Ночь: темно, луна и звёзды, свет тусклее и туман гуще.' : 'Днём — солнце, как было всегда.') }),
+    // режим игры: симулятор (износ, топливо, поломки) или аркада (болид не ломается) — mode.js, запоминается вместе с заездом
+    choice('rules', 'Режим', [{ v: 'sim', name: 'Симулятор' }, { v: 'arcade', name: 'Аркада' }], () => session.rules, (v) => (session.rules = v), {
+      hint: () => (session.rules === 'arcade' ? 'Аркада: болид не ломается, шины и топливо вечные.' : 'Симулятор: износ шин, топливо, поломки и сход.'),
+    }),
     action('next', 'Далее', () => push(nextStep('weather')), { cta: true, hint: () => 'Дальше — болид: шины на старт и настройка.' }),
   ]
 
@@ -139,7 +144,7 @@ export function createScreens(ctx) {
       session.compound = v
       ctx.previewCompound?.(v) // на витрине сразу видно шины выбранного состава
     }, {
-      hint: () => ({ soft: 'Мягкие: быстрее всех, но живут около трёх кругов.', medium: 'Средние: золотая середина, около шести кругов.', hard: 'Твёрдые: медленнее, зато около десяти кругов.', intermediate: 'Промежуточные (зелёные): для влажной трассы. На сухой перегреваются и сгорают за пару кругов.', wet: 'Дождевые (синие): для ливня, вода уходит из-под протектора. На подсохшей трассе медленные и горят.' })[session.compound] + (session.mode === 'race' ? (session.laps >= 5 ? ' В гонке от 5 кругов обязательны два разных состава (в дождь — нет): без пит-стопа — дисквалификация.' : ' В гонке короче 5 кругов менять шины не обязательно.') : ''),
+      hint: () => ({ soft: 'Мягкие: быстрее всех, но живут около трёх кругов.', medium: 'Средние: золотая середина, около шести кругов.', hard: 'Твёрдые: медленнее, зато около десяти кругов.', intermediate: 'Промежуточные (зелёные): для влажной трассы. На сухой перегреваются и сгорают за пару кругов.', wet: 'Дождевые (синие): для ливня, вода уходит из-под протектора. На подсохшей трассе медленные и горят.' })[session.compound] + (session.mode === 'race' && session.rules !== 'arcade' ? (session.laps >= 5 ? ' В гонке от 5 кругов обязательны два разных состава (в дождь — нет): без пит-стопа — дисквалификация.' : ' В гонке короче 5 кругов менять шины не обязательно.') : ''),
     }),
     action('setup', 'Настройка болида', () => ctx.openSetup(), { hint: () => 'Крылья, подвеска, тормоза, давление шин — готовые настройки и свои. Закроешь — вернёшься сюда.' }),
     action('go', session.mode === 'race' ? 'На старт' : 'Выехать на трассу', () => {
@@ -196,6 +201,7 @@ export function createScreens(ctx) {
     {
       name: 'Интерфейс',
       rows: [
+        choice('theme', 'Оформление', [{ v: 'bold', name: 'Новое' }, { v: 'classic', name: 'Классика' }], () => settings.get('theme'), (v) => settings.set('theme', v), { hint: () => 'Новое — скошенные плашки, красные полосы, крупные italic-заголовки. Классика — прежний, спокойный вид. Меняется сразу.' }),
         slider('hud', 'Размер интерфейса', 60, 110, 2, () => settings.get('hud'), (v) => settings.set('hud', v), { fmt: (v) => `${v}%`, hint: () => 'Время круга, таблица, табло внизу. Уменьши, если закрывают дорогу.' }),
         choice('units', 'Скорость', [{ v: 'kmh', name: 'км/ч' }, { v: 'mph', name: 'миль/ч' }], () => settings.get('units'), (v) => settings.set('units', v), { hint: () => 'Единицы на табло. Телеметрия остаётся в км/ч.' }),
         toggle('minimap', 'Мини-карта', () => settings.get('minimap'), (v) => settings.set('minimap', v), { hint: () => 'Контур трассы справа вверху с точками болидов.' }),
@@ -249,6 +255,8 @@ export function createScreens(ctx) {
       </section>`
   }
 
+  // доля заполнения ползунка в процентах (для полосы под ручкой, одна на все ползунки)
+  const pctOf = (r, v) => Math.round(((v - r.min) / Math.max(1e-9, r.max - r.min)) * 100)
   // универсальный экран со строками-параметрами
   function renderRows(id, title, kicker, rows, extra = '') {
     const vis = rows.filter((r) => !r.hidden?.())
@@ -268,7 +276,7 @@ export function createScreens(ctx) {
         }
         if (r.type === 'slider') {
           const v = r.get()
-          return `<div class="${cls}" data-i="${k}"><span class="sc-label">${r.label}</span><span class="sc-ctl"><input type="range" tabindex="-1" min="${r.min}" max="${r.max}" step="${r.step}" value="${v}" data-slider="${k}"><output>${r.fmt(v)}</output></span></div>`
+          return `<div class="${cls}" data-i="${k}"><span class="sc-label">${r.label}</span><span class="sc-ctl"><input type="range" tabindex="-1" min="${r.min}" max="${r.max}" step="${r.step}" value="${v}" data-slider="${k}" style="--p:${pctOf(r, v)}%"><output>${r.fmt(v)}</output></span></div>`
         }
         const cur = r.get()
         return `<div class="${cls}" data-i="${k}"><span class="sc-label">${r.label}</span><span class="sc-ctl sc-seg">${r.options
@@ -307,6 +315,7 @@ export function createScreens(ctx) {
   function renderStart() {
     const bits = [trackOf(ctx.trackId)?.name ?? ctx.trackLabel, MODE_NAME[session.mode]]
     if (session.mode === 'race') bits.push(`${session.laps} кр.`, AI_LEVELS[session.level].name.toLowerCase(), SLOTS.find((s) => s.v === session.slot)?.name.toLowerCase() ?? '')
+    if (session.rules === 'arcade') bits.push('аркада')
     bits.push(WEATHERS[session.weather].name.toLowerCase(), `шины: ${COMPOUNDS[session.compound].name.toLowerCase()}`)
     const html = renderRows('start', flowTitle(), 'Перед стартом', startRows(), stepsBar('start'))
     return html + `<aside class="sc-plaque"><div class="sc-plaque-t">Твой заезд</div><p>${bits.join(' · ')}</p></aside>`
@@ -966,6 +975,7 @@ export function createScreens(ctx) {
       const row = rowsOf()[Number(r.dataset.slider)]
       row.set(Number(r.value))
       r.nextElementSibling.textContent = row.fmt(Number(r.value))
+      r.style.setProperty('--p', `${pctOf(row, Number(r.value))}%`)
     } else if (r.dataset.pick !== undefined) {
       const row = rowsOf()[Number(r.dataset.pick)]
       // выбор своего цвета: применяем сразу, но экран не перерисовываем, пока тянут ползунок палитры
